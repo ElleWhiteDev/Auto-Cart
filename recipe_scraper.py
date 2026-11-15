@@ -6,6 +6,9 @@ Extraction order, first usable result wins:
 3. Claude reading the page's visible text, constrained to a JSON schema
 4. Common CSS class patterns, only if the Claude call fails
 
+If the site refuses our request (403, 429, ...), Claude fetches the page itself
+with its web fetch tool and extracts the recipe from that.
+
 A result is "usable" only when it has at least one ingredient; a name alone is
 not a recipe.
 """
@@ -60,6 +63,34 @@ def _error_result(message: str) -> Dict[str, Any]:
     return {"name": "", "ingredients": [], "instructions": "", "error": message}
 
 
+# Statuses that usually mean the site blocks automated requests rather than
+# that the page is missing; these are retried through Claude's web fetch.
+_BLOCKED_STATUSES = {401, 402, 403, 406, 429, 503}
+
+
+def _http_error_message(status_code: Any) -> str:
+    if status_code == 402:
+        return "This website requires payment or has blocked automated access. Please try a different recipe source."
+    if status_code == 403:
+        return "Access to this website is forbidden. Please try a different recipe source."
+    if status_code == 404:
+        return "Recipe page not found. Please check the URL."
+    return f"Failed to fetch page (HTTP {status_code}). Please try again later."
+
+
+def _scrape_blocked_page(url: str, status_code: Any) -> Dict[str, Any]:
+    """Retry a page that refused our request by having Claude fetch it."""
+    logger.info(f"Direct fetch of {url} returned HTTP {status_code}; trying Claude web fetch")
+    try:
+        recipe_data = extract_recipe_via_web_fetch(url)
+        if recipe_data:
+            return recipe_data
+        return _error_result("No recipe data found on this page")
+    except Exception as e:
+        logger.error(f"Claude web fetch fallback failed for {url}: {e}", exc_info=True)
+        return _error_result(_http_error_message(status_code))
+
+
 def scrape_recipe_data(url: str) -> Dict[str, Any]:
     """Scrape recipe data from a given URL.
 
@@ -102,21 +133,11 @@ def scrape_recipe_data(url: str) -> Dict[str, Any]:
     except requests.exceptions.Timeout:
         return _error_result("Request timed out. The website took too long to respond.")
     except requests.exceptions.HTTPError as e:
-        status_code = e.response.status_code if hasattr(e, "response") else "unknown"
-        if status_code == 402:
-            return _error_result(
-                "This website requires payment or has blocked automated access. Please try a different recipe source."
-            )
-        elif status_code == 403:
-            return _error_result(
-                "Access to this website is forbidden. Please try a different recipe source."
-            )
-        elif status_code == 404:
-            return _error_result("Recipe page not found. Please check the URL.")
-        else:
-            return _error_result(
-                f"Failed to fetch page (HTTP {status_code}). Please try again later."
-            )
+        response = getattr(e, "response", None)
+        status_code = getattr(response, "status_code", None) or "unknown"
+        if status_code in _BLOCKED_STATUSES:
+            return _scrape_blocked_page(clean_url, status_code)
+        return _error_result(_http_error_message(status_code))
     except requests.exceptions.RequestException as e:
         return _error_result(f"Failed to fetch page: {str(e)}")
     except Exception as e:
@@ -415,20 +436,102 @@ def extract_recipe_with_ai(soup: BeautifulSoup) -> Optional[Dict[str, Any]]:
         f"<page>\n{text}\n</page>",
         json_schema=_AI_RECIPE_SCHEMA,
     )
+    return _parse_ai_recipe(reply)
+
+
+def _parse_ai_recipe(reply: str) -> Optional[Dict[str, Any]]:
+    """Turn a reply matching _AI_RECIPE_SCHEMA into a scrape result."""
     data = json.loads(reply)
     if not data.get("found"):
         return None
 
-    steps = [
-        {"kind": s["kind"], "text": _clean_text(s["text"]).rstrip(":") if s["kind"] == "section" else _clean_text(s["text"])}
-        for s in data.get("instructions", [])
-        if _clean_text(s.get("text"))
-    ]
+    steps = []
+    for step in data.get("instructions", []):
+        text = _clean_text(step.get("text"))
+        if not text:
+            continue
+        if step["kind"] == "section":
+            text = text.rstrip(":")
+        steps.append({"kind": step["kind"], "text": text})
+
     return _result(
         _clean_text(data.get("name")),
         [_clean_text(i) for i in data.get("ingredients", [])],
         steps,
     )
+
+
+_WEB_FETCH_PROMPT_ADDENDUM = """
+
+Use the web_fetch tool to fetch the page at the URL the user gives, then extract its recipe from the fetched content. Fetch only that URL. If the fetch fails or returns a block page, captcha or login wall instead of the recipe, set found to false."""
+
+# Server-side pause/resume rounds allowed before giving up
+_MAX_WEB_FETCH_ROUNDS = 3
+
+
+def extract_recipe_via_web_fetch(url: str) -> Optional[Dict[str, Any]]:
+    """Have Claude fetch the page with its web fetch tool and extract the recipe.
+
+    Used when a site refuses our own request (bot protection). Returns None when
+    Claude finds no recipe; raises when the fetch or the API call fails.
+    """
+    from models import ai_client, AI_MODEL
+
+    host = (urlparse(url).hostname or "").lower()
+    if not host:
+        raise ValueError(f"No hostname in URL: {url}")
+    if host.startswith("www."):
+        host = host[4:]  # allowed_domains covers subdomains
+
+    messages = [{"role": "user", "content": f"Recipe page URL: {url}"}]
+    for _ in range(_MAX_WEB_FETCH_ROUNDS):
+        response = ai_client.beta.messages.create(
+            model=AI_MODEL,
+            max_tokens=16000,
+            system=_AI_RECIPE_SYSTEM_PROMPT + _WEB_FETCH_PROMPT_ADDENDUM,
+            messages=messages,
+            tools=[
+                {
+                    "type": "web_fetch_20260209",
+                    "name": "web_fetch",
+                    "max_uses": 2,
+                    "allowed_domains": [host],
+                }
+            ],
+            output_config={
+                "effort": "low",
+                "format": {"type": "json_schema", "schema": _AI_RECIPE_SCHEMA},
+            },
+            # On a safety refusal, re-run on a fallback model chosen by the API
+            betas=["server-side-fallback-2026-07-01"],
+            fallbacks="default",
+        )
+        if response.stop_reason != "pause_turn":
+            break
+        # Long server-tool turns pause; send the turn back so the server resumes it
+        messages.append({"role": "assistant", "content": response.content})
+    else:
+        raise RuntimeError("Claude web fetch did not finish")
+
+    if response.stop_reason == "refusal":
+        raise RuntimeError("Claude declined the request")
+
+    fetch_errors = []
+    fetched = False
+    for block in response.content:
+        if block.type == "web_fetch_tool_result":
+            error_code = getattr(block.content, "error_code", None)
+            if error_code:
+                fetch_errors.append(error_code)
+            else:
+                fetched = True
+    if not fetched:
+        raise RuntimeError(f"Claude web fetch failed: {fetch_errors or 'no fetch made'}")
+
+    text_blocks = [block.text for block in response.content if block.type == "text"]
+    if not text_blocks:
+        raise RuntimeError("Claude web fetch returned no text")
+    return _parse_ai_recipe(text_blocks[-1])
 
 
 # ---------------------------------------------------------------------------

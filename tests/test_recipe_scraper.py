@@ -45,8 +45,9 @@ class TestURLCleaning:
 class TestRecipeScraperErrorHandling:
     """Tests for recipe scraper error handling."""
 
+    @patch('recipe_scraper.extract_recipe_via_web_fetch', side_effect=RuntimeError('fetch failed'))
     @patch('recipe_scraper.requests.get')
-    def test_scrape_handles_402_payment_required(self, mock_get):
+    def test_scrape_handles_402_payment_required(self, mock_get, mock_fetch):
         """Test that 402 errors provide helpful message."""
         mock_response = MagicMock()
         mock_response.status_code = 402
@@ -64,8 +65,9 @@ class TestRecipeScraperErrorHandling:
         assert result["error"] is not None
         assert "payment" in result["error"].lower() or "blocked" in result["error"].lower()
 
+    @patch('recipe_scraper.extract_recipe_via_web_fetch', side_effect=RuntimeError('fetch failed'))
     @patch('recipe_scraper.requests.get')
-    def test_scrape_handles_403_forbidden(self, mock_get):
+    def test_scrape_handles_403_forbidden(self, mock_get, mock_fetch):
         """Test that 403 errors provide helpful message."""
         mock_response = MagicMock()
         mock_response.status_code = 403
@@ -277,3 +279,104 @@ class TestScrapeFallbackOrder:
 
         monkeypatch.setattr("models._ask_claude", fail)
         assert scrape_recipe_data("https://example.com/chili")["name"] == "Chili"
+
+
+class TestBlockedPageFallback:
+    """Sites that refuse our request are retried through Claude's web fetch tool."""
+
+    def _blocked(self, mock_get, status):
+        from requests.exceptions import HTTPError
+
+        mock_response = MagicMock()
+        mock_response.status_code = status
+        error = HTTPError(f"{status} Client Error")
+        error.response = mock_response
+        mock_response.raise_for_status.side_effect = error
+        mock_get.return_value = mock_response
+
+    @patch("recipe_scraper.extract_recipe_via_web_fetch")
+    @patch("recipe_scraper.requests.get")
+    def test_403_uses_web_fetch(self, mock_get, mock_fetch):
+        self._blocked(mock_get, 403)
+        mock_fetch.return_value = {"name": "Pie", "ingredients": ["1 crust"], "instructions": "", "error": None}
+
+        result = scrape_recipe_data("https://example.com/pie?utm_source=x")
+
+        assert result["name"] == "Pie"
+        mock_fetch.assert_called_once_with("https://example.com/pie")
+
+    @patch("recipe_scraper.extract_recipe_via_web_fetch")
+    @patch("recipe_scraper.requests.get")
+    def test_404_does_not_use_web_fetch(self, mock_get, mock_fetch):
+        self._blocked(mock_get, 404)
+        assert "not found" in scrape_recipe_data("https://example.com/x")["error"].lower()
+        mock_fetch.assert_not_called()
+
+
+def _block(type_, **fields):
+    from types import SimpleNamespace
+    return SimpleNamespace(type=type_, **fields)
+
+
+def _response(stop_reason, *blocks):
+    from types import SimpleNamespace
+    return SimpleNamespace(stop_reason=stop_reason, content=list(blocks))
+
+
+_RECIPE_JSON = json.dumps({
+    "found": True,
+    "name": "Pie",
+    "ingredients": ["1 crust", "3 apples"],
+    "instructions": [{"kind": "step", "text": "Bake."}],
+})
+
+
+class TestExtractRecipeViaWebFetch:
+    def _mock_create(self, monkeypatch, responses):
+        import models
+        calls = []
+
+        def create(**kwargs):
+            calls.append(kwargs)
+            return responses.pop(0)
+
+        monkeypatch.setattr(models.ai_client.beta.messages, "create", create)
+        return calls
+
+    def test_fetches_and_parses_recipe(self, monkeypatch):
+        from recipe_scraper import extract_recipe_via_web_fetch
+        fetched = _block("web_fetch_tool_result", content=_block("web_fetch_result"))
+        calls = self._mock_create(monkeypatch, [_response("end_turn", fetched, _block("text", text=_RECIPE_JSON))])
+
+        result = extract_recipe_via_web_fetch("https://www.example.com/pie")
+
+        assert result["ingredients"] == ["1 crust", "3 apples"]
+        tool = calls[0]["tools"][0]
+        assert tool["type"] == "web_fetch_20260209"
+        assert tool["allowed_domains"] == ["example.com"]
+        assert "https://www.example.com/pie" in calls[0]["messages"][0]["content"]
+
+    def test_resumes_after_pause_turn(self, monkeypatch):
+        from recipe_scraper import extract_recipe_via_web_fetch
+        paused = _response("pause_turn", _block("server_tool_use"))
+        fetched = _block("web_fetch_tool_result", content=_block("web_fetch_result"))
+        calls = self._mock_create(monkeypatch, [paused, _response("end_turn", fetched, _block("text", text=_RECIPE_JSON))])
+
+        assert extract_recipe_via_web_fetch("https://example.com/pie")["name"] == "Pie"
+        assert len(calls) == 2
+        assert calls[1]["messages"][-1] == {"role": "assistant", "content": paused.content}
+
+    def test_failed_fetch_raises(self, monkeypatch):
+        from recipe_scraper import extract_recipe_via_web_fetch
+        failed = _block("web_fetch_tool_result", content=_block("web_fetch_tool_error", error_code="url_not_accessible"))
+        self._mock_create(monkeypatch, [_response("end_turn", failed, _block("text", text=_RECIPE_JSON))])
+
+        with pytest.raises(RuntimeError, match="url_not_accessible"):
+            extract_recipe_via_web_fetch("https://example.com/pie")
+
+    def test_refusal_raises(self, monkeypatch):
+        from recipe_scraper import extract_recipe_via_web_fetch
+        self._mock_create(monkeypatch, [_response("refusal")])
+
+        with pytest.raises(RuntimeError, match="declined"):
+            extract_recipe_via_web_fetch("https://example.com/pie")
