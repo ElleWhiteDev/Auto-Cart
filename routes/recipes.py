@@ -30,7 +30,7 @@ from utils import (
 )
 from logging_config import logger
 from recipe_scraper import scrape_recipe_data
-from typing import Union
+from typing import Optional, Union
 
 recipes_bp = Blueprint("recipes", __name__)
 
@@ -169,6 +169,44 @@ def delete_recipe(recipe_id: int) -> Response:
     return redirect(url_for("auth.profile"))
 
 
+def _scrape_and_clean(url: str) -> tuple[Optional[dict], Optional[str]]:
+    """Scrape a recipe URL and clean its ingredients.
+
+    Returns (data, None) with form-ready "name", "ingredients_text", "notes"
+    and "url" keys, or (None, error message).
+    """
+    recipe_data = scrape_recipe_data(url)
+
+    if recipe_data.get("error"):
+        return None, f"Could not extract recipe: {recipe_data['error']}"
+    if not recipe_data.get("ingredients"):
+        return None, "No recipe data found on this page. Please enter manually."
+
+    raw_ingredients_text = "\n".join(recipe_data["ingredients"])
+    return {
+        "name": recipe_data.get("name", ""),
+        "ingredients_text": Recipe.clean_ingredients_with_ai(raw_ingredients_text),
+        "notes": recipe_data.get("instructions", ""),
+        "url": url,
+    }, None
+
+
+def _ingredient_key(ingredient: RecipeIngredient) -> tuple:
+    return (
+        (ingredient.ingredient_name or "").strip().lower(),
+        ingredient.measurement or "unit",
+        round(ingredient.quantity or 0, 3),
+    )
+
+
+def _describe_ingredient(ingredient: RecipeIngredient) -> str:
+    return f"{format_quantity(ingredient.quantity)} {ingredient.measurement} {ingredient.ingredient_name}"
+
+
+def _normalized(text: Optional[str]) -> str:
+    return " ".join((text or "").split()).lower()
+
+
 @recipes_bp.route("/extract-recipe-form", methods=["POST"])
 @require_login
 def extract_recipe_form() -> tuple[dict, int]:
@@ -185,37 +223,66 @@ def extract_recipe_form() -> tuple[dict, int]:
             {"success": False, "error": "URL is required for recipe extraction"}
         ), 400
 
-    recipe_data = scrape_recipe_data(url)
+    extracted_data, error = _scrape_and_clean(url)
+    if error:
+        return jsonify({"success": False, "error": error}), 400
+    return jsonify({"success": True, "data": extracted_data})
 
-    if recipe_data.get("error"):
+
+@recipes_bp.route("/recipe/<int:recipe_id>/check", methods=["POST"])
+@require_login
+@limiter.limit("10 per minute")
+def check_recipe(recipe_id: int) -> tuple[dict, int]:
+    """
+    Re-scrape a saved recipe's source page and compare it with what's stored.
+
+    Nothing is saved here: the page shows the differences and the user applies
+    them to the edit form, then saves with Update.
+
+    Returns:
+        JSON with the scraped form values, which fields differ, and the
+        ingredient rows only on one side.
+    """
+    recipe = Recipe.query.get_or_404(recipe_id)
+
+    user_household_ids = {h.id for h in g.user.get_households()}
+    if recipe.user_id != g.user.id and recipe.household_id not in user_household_ids:
+        return jsonify({"success": False, "error": "Unauthorized"}), 403
+
+    url = (request.form.get("url") or recipe.url or "").strip()
+    if not url:
         return jsonify(
-            {
-                "success": False,
-                "error": f"Could not extract recipe: {recipe_data['error']}",
-            }
+            {"success": False, "error": "This recipe has no source URL to check against."}
         ), 400
-    elif recipe_data.get("name") or recipe_data.get("ingredients"):
-        # Clean ingredients with Claude before populating form
-        raw_ingredients_text = "\n".join(recipe_data.get("ingredients", []))
-        cleaned_ingredients_text = Recipe.clean_ingredients_with_ai(
-            raw_ingredients_text
-        )
 
-        extracted_data = {
-            "name": recipe_data.get("name", ""),
-            "ingredients_text": cleaned_ingredients_text,
-            "notes": recipe_data.get("instructions", ""),
-            "url": url,
+    scraped, error = _scrape_and_clean(url)
+    if error:
+        return jsonify({"success": False, "error": error}), 400
+
+    # Compare parsed rows, not text: stored rows read "2 cup flour" while the
+    # source reads "2 cups all-purpose flour".
+    scraped_rows = Recipe.build_ingredients(scraped["ingredients_text"])
+    stored_keys = {_ingredient_key(i): i for i in recipe.recipe_ingredients}
+    scraped_keys = {_ingredient_key(i): i for i in scraped_rows}
+
+    missing = [_describe_ingredient(i) for k, i in scraped_keys.items() if k not in stored_keys]
+    extra = [_describe_ingredient(i) for k, i in stored_keys.items() if k not in scraped_keys]
+
+    changed = {
+        "name": bool(scraped["name"]) and _normalized(scraped["name"]) != _normalized(recipe.name),
+        "ingredients_text": bool(missing or extra),
+        "notes": bool(scraped["notes"]) and _normalized(scraped["notes"]) != _normalized(recipe.notes),
+    }
+
+    return jsonify(
+        {
+            "success": True,
+            "data": scraped,
+            "changed": changed,
+            "ingredients_missing": missing,
+            "ingredients_extra": extra,
         }
-
-        return jsonify({"success": True, "data": extracted_data})
-    else:
-        return jsonify(
-            {
-                "success": False,
-                "error": "No recipe data found on this page. Please enter manually.",
-            }
-        ), 400
+    )
 
 
 @recipes_bp.route("/standardize-ingredients", methods=["POST"])

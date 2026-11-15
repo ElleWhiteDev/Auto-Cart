@@ -24,7 +24,14 @@ block content %}
 			{% for error in form.url.errors %}
 			<span class="form-text text-danger"> {{ error }} </span>
 			{% endfor %}
+			<button type="button" class="btn btn-outline-primary btn-sm mt-2" id="check-recipe-btn"
+					data-check-url="{{ url_for('recipes.check_recipe', recipe_id=recipe.id) }}">
+				<i class="fas fa-sync-alt mr-1"></i>Check Recipe
+			</button>
+			<small class="form-text text-muted">Re-reads the source page and shows anything that differs from what's saved.</small>
 		</p>
+
+		<div id="check-recipe-results" class="d-none mb-3"></div>
 
 		<!-- Ingredients -->
 		<p>
@@ -189,6 +196,34 @@ block content %}
 	.custom-checkbox-input:checked + .custom-checkbox-label .checkbox-text {
 		color: var(--primary-blue);
 	}
+
+	.check-field {
+		border-top: 1px solid var(--gray-200);
+		padding-top: 10px;
+		margin-top: 10px;
+	}
+
+	.check-preview {
+		white-space: pre-wrap;
+		font-size: 0.85rem;
+		max-height: 180px;
+		overflow-y: auto;
+		background-color: var(--gray-50);
+		border-radius: 6px;
+		padding: 8px;
+		margin: 6px 0 0;
+	}
+
+	.check-diff-list {
+		font-size: 0.85rem;
+		margin: 4px 0 0;
+		padding-left: 20px;
+	}
+
+	.field-updated {
+		border-color: var(--primary-blue) !important;
+		box-shadow: 0 0 0 3px var(--primary-blue-tint) !important;
+	}
 	</style>
 </div>
 
@@ -201,6 +236,126 @@ block content %}
 		updateForm.addEventListener('submit', function() {
 			updateBtn.disabled = true;
 			updateBtn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Updating...';
+		});
+	}
+
+	// Check Recipe: re-scrape the source page and offer the differences
+	const checkBtn = document.getElementById('check-recipe-btn');
+	const checkResults = document.getElementById('check-recipe-results');
+
+	const CHECK_FIELDS = [
+		// Name defaults to unchecked: a renamed recipe is usually deliberate.
+		{ key: 'name', label: 'Name', checked: false },
+		{ key: 'ingredients_text', label: 'Ingredients', checked: true },
+		{ key: 'notes', label: 'Instructions / Notes', checked: true },
+	];
+
+	function el(tag, attrs = {}, children = []) {
+		const node = document.createElement(tag);
+		Object.entries(attrs).forEach(([k, v]) => {
+			if (k === 'text') node.textContent = v;
+			else if (k === 'className') node.className = v;
+			else node.setAttribute(k, v);
+		});
+		children.forEach(child => child && node.appendChild(child));
+		return node;
+	}
+
+	function diffList(title, items) {
+		if (!items.length) return null;
+		return el('div', {}, [
+			el('small', { className: 'font-weight-bold', text: title }),
+			el('ul', { className: 'check-diff-list' }, items.map(i => el('li', { text: i }))),
+		]);
+	}
+
+	function renderCheckResults(result) {
+		checkResults.innerHTML = '';
+		const changedFields = CHECK_FIELDS.filter(f => result.changed[f.key]);
+
+		if (!changedFields.length) {
+			checkResults.appendChild(el('div', {
+				className: 'alert alert-success mb-0',
+				text: 'This recipe matches its source page.',
+			}));
+			checkResults.classList.remove('d-none');
+			return;
+		}
+
+		const body = el('div', { className: 'card-body' }, [
+			el('h6', { className: 'mb-1', text: 'Differences from the source page' }),
+			el('small', { className: 'text-muted', text: 'Choose what to copy into the form. Nothing is saved until you click Update.' }),
+		]);
+
+		changedFields.forEach(field => {
+			const id = `check-apply-${field.key}`;
+			const checkbox = el('input', { type: 'checkbox', className: 'form-check-input', id, 'data-field': field.key });
+			checkbox.checked = field.checked;
+			const section = el('div', { className: 'check-field' }, [
+				el('div', { className: 'form-check' }, [
+					checkbox,
+					el('label', { className: 'form-check-label font-weight-bold', for: id, text: `Use source ${field.label.toLowerCase()}` }),
+				]),
+			]);
+			if (field.key === 'ingredients_text') {
+				section.appendChild(diffList('On the source page but not in your recipe:', result.ingredients_missing));
+				section.appendChild(diffList('In your recipe but not on the source page:', result.ingredients_extra));
+			}
+			section.appendChild(el('pre', { className: 'check-preview', text: result.data[field.key] }));
+			body.appendChild(section);
+		});
+
+		const applyBtn = el('button', { type: 'button', className: 'btn btn-primary btn-sm mr-2', text: 'Apply selected' });
+		const dismissBtn = el('button', { type: 'button', className: 'btn btn-outline-secondary btn-sm', text: 'Dismiss' });
+		body.appendChild(el('div', { className: 'mt-3' }, [applyBtn, dismissBtn]));
+
+		applyBtn.addEventListener('click', () => {
+			let applied = 0;
+			body.querySelectorAll('input[data-field]:checked').forEach(box => {
+				const input = document.getElementById(box.dataset.field);
+				if (!input) return;
+				input.value = result.data[box.dataset.field];
+				input.classList.add('field-updated');
+				applied++;
+			});
+			checkResults.classList.add('d-none');
+			if (applied) {
+				UIUtils.showFlashMessage('Copied from the source page. Review the highlighted fields and click Update to save.', 'info');
+				updateBtn.scrollIntoView({ behavior: 'smooth', block: 'center' });
+			}
+		});
+		dismissBtn.addEventListener('click', () => checkResults.classList.add('d-none'));
+
+		checkResults.appendChild(el('div', { className: 'card shadow-sm' }, [body]));
+		checkResults.classList.remove('d-none');
+	}
+
+	if (checkBtn && checkResults) {
+		checkBtn.addEventListener('click', async () => {
+			const url = (document.getElementById('url')?.value || '').trim();
+			if (!url) {
+				UIUtils.showFlashMessage('Add the recipe URL first, then check it.', 'warning');
+				return;
+			}
+
+			UIUtils.setButtonLoading(checkBtn, true, 'Checking...');
+			checkResults.classList.add('d-none');
+			try {
+				const formData = new FormData();
+				formData.append('url', url);
+				const response = await fetch(checkBtn.dataset.checkUrl, { method: 'POST', body: formData });
+				const result = await response.json();
+				if (response.ok && result.success) {
+					renderCheckResults(result);
+				} else {
+					UIUtils.showFlashMessage(result.error || 'Could not check this recipe.', 'danger');
+				}
+			} catch (error) {
+				console.error('Check recipe error:', error);
+				UIUtils.showFlashMessage('Network error. Please try again.', 'danger');
+			} finally {
+				UIUtils.setButtonLoading(checkBtn, false);
+			}
 		});
 	}
 

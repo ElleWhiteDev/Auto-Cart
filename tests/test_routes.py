@@ -1243,3 +1243,104 @@ class TestUtilityRoutes:
         # Try accessing a public endpoint
         response = client.get('/login')
         assert response.status_code == 200
+
+
+@pytest.mark.integration
+class TestCheckRecipe:
+    """Tests for re-checking a saved recipe against its source page."""
+
+    def _setup(self, monkeypatch, scraped, sample_recipe, db_session, stored_lines):
+        from models import RecipeIngredient
+
+        for qty, unit, name in stored_lines:
+            sample_recipe.recipe_ingredients.append(
+                RecipeIngredient(quantity=qty, measurement=unit, ingredient_name=name)
+            )
+        db_session.commit()
+
+        monkeypatch.setattr("routes.recipes.scrape_recipe_data", lambda url: scraped)
+        monkeypatch.setattr("models.Recipe.clean_ingredients_with_ai", classmethod(lambda cls, t: t))
+
+        def fake_parse(cls, text, allow_fallback=True):
+            rows = []
+            for line in text.splitlines():
+                qty, unit, name = line.split(" ", 2)
+                rows.append({"quantity": qty, "measurement": unit, "ingredient_name": name})
+            return rows
+
+        monkeypatch.setattr("models.Recipe.parse_ingredients", classmethod(fake_parse))
+
+    def test_reports_ingredient_differences(
+        self, authenticated_client, sample_recipe, db_session, monkeypatch
+    ):
+        scraped = {
+            "name": "Test Recipe",
+            "ingredients": ["2 cup flour", "1 tsp salt"],
+            "instructions": "Test recipe notes",
+            "error": None,
+        }
+        self._setup(monkeypatch, scraped, sample_recipe, db_session,
+                    [(2, "cup", "flour"), (1, "unit", "2 eggs")])
+
+        response = authenticated_client.post(f"/recipe/{sample_recipe.id}/check")
+        body = response.get_json()
+
+        assert response.status_code == 200
+        assert body["changed"] == {"name": False, "ingredients_text": True, "notes": False}
+        assert body["ingredients_missing"] == ["1 tsp salt"]
+        assert body["ingredients_extra"] == ["1 unit 2 eggs"]
+        assert body["data"]["ingredients_text"] == "2 cup flour\n1 tsp salt"
+
+    def test_matching_recipe_reports_no_changes(
+        self, authenticated_client, sample_recipe, db_session, monkeypatch
+    ):
+        scraped = {
+            "name": "test recipe",
+            "ingredients": ["2 cup flour"],
+            "instructions": "Test  recipe notes",
+            "error": None,
+        }
+        self._setup(monkeypatch, scraped, sample_recipe, db_session, [(2, "cup", "flour")])
+
+        body = authenticated_client.post(f"/recipe/{sample_recipe.id}/check").get_json()
+        assert not any(body["changed"].values())
+
+    def test_does_not_save_anything(
+        self, authenticated_client, sample_recipe, db_session, monkeypatch
+    ):
+        scraped = {"name": "New Name", "ingredients": ["1 tsp salt"], "instructions": "New", "error": None}
+        self._setup(monkeypatch, scraped, sample_recipe, db_session, [(2, "cup", "flour")])
+
+        authenticated_client.post(f"/recipe/{sample_recipe.id}/check")
+        db_session.refresh(sample_recipe)
+        assert sample_recipe.name == "Test Recipe"
+        assert [i.ingredient_name for i in sample_recipe.recipe_ingredients] == ["flour"]
+
+    def test_scrape_error_is_returned(
+        self, authenticated_client, sample_recipe, db_session, monkeypatch
+    ):
+        scraped = {"name": "", "ingredients": [], "instructions": "", "error": "Recipe page not found."}
+        self._setup(monkeypatch, scraped, sample_recipe, db_session, [])
+
+        response = authenticated_client.post(f"/recipe/{sample_recipe.id}/check")
+        assert response.status_code == 400
+        assert "not found" in response.get_json()["error"]
+
+    def test_rejects_recipe_from_another_household(
+        self, authenticated_client, db_session, monkeypatch
+    ):
+        from models import Household, Recipe, User
+
+        other_user = User(username="other", email="other@example.com", password="x")
+        other_household = Household(name="Other")
+        db_session.add_all([other_user, other_household])
+        db_session.commit()
+        recipe = Recipe(user_id=other_user.id, household_id=other_household.id,
+                        name="Secret", url="https://example.com/r")
+        db_session.add(recipe)
+        db_session.commit()
+
+        monkeypatch.setattr("routes.recipes.scrape_recipe_data",
+                            lambda url: pytest.fail("should not scrape"))
+        response = authenticated_client.post(f"/recipe/{recipe.id}/check")
+        assert response.status_code == 403

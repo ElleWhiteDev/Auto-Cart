@@ -127,3 +127,153 @@ class TestRecipeScraperErrorHandling:
         assert "utm_medium" not in called_url
         assert "id=123" in called_url
 
+
+
+# ---------------------------------------------------------------------------
+# Extraction
+# ---------------------------------------------------------------------------
+
+import json
+
+from bs4 import BeautifulSoup
+
+from recipe_scraper import (
+    extract_jsonld_recipe,
+    extract_microdata_recipe,
+    extract_html_patterns,
+)
+
+
+def _jsonld_page(data):
+    return BeautifulSoup(
+        f'<html><head><script type="application/ld+json">{json.dumps(data)}</script></head><body></body></html>',
+        "html.parser",
+    )
+
+
+class TestJsonLdExtraction:
+    def test_finds_recipe_inside_graph(self):
+        """WordPress/Yoast pages nest the Recipe inside @graph."""
+        soup = _jsonld_page({
+            "@context": "https://schema.org",
+            "@graph": [
+                {"@type": "WebPage", "name": "My Food Blog"},
+                {"@type": "Recipe", "name": "Chili", "recipeIngredient": ["1 lb ground beef"]},
+            ],
+        })
+        result = extract_jsonld_recipe(soup)
+        assert result["name"] == "Chili"
+        assert result["ingredients"] == ["1 lb ground beef"]
+
+    def test_type_as_list(self):
+        soup = _jsonld_page({"@type": ["Recipe", "NewsArticle"], "name": "Soup", "recipeIngredient": ["water"]})
+        assert extract_jsonld_recipe(soup)["name"] == "Soup"
+
+    def test_instructions_as_single_string_are_not_split_into_characters(self):
+        soup = _jsonld_page({
+            "@type": "Recipe",
+            "name": "Toast",
+            "recipeIngredient": ["1 slice bread"],
+            "recipeInstructions": "Toast the bread.\nButter it.",
+        })
+        assert extract_jsonld_recipe(soup)["instructions"] == "1. Toast the bread.\n2. Butter it."
+
+    def test_howto_sections_keep_their_steps(self):
+        soup = _jsonld_page({
+            "@type": "Recipe",
+            "name": "Cake",
+            "recipeIngredient": ["2 cups flour"],
+            "recipeInstructions": [
+                {"@type": "HowToSection", "name": "Make the batter", "itemListElement": [
+                    {"@type": "HowToStep", "text": "Mix flour."},
+                    {"@type": "HowToStep", "text": "Add eggs."},
+                ]},
+                {"@type": "HowToSection", "name": "Bake", "itemListElement": [
+                    {"@type": "HowToStep", "text": "Bake 30 minutes."},
+                ]},
+            ],
+        })
+        assert extract_jsonld_recipe(soup)["instructions"] == (
+            "Make the batter:\n1. Mix flour.\n2. Add eggs.\n\nBake:\n3. Bake 30 minutes."
+        )
+
+    def test_html_entities_and_tags_are_cleaned(self):
+        soup = _jsonld_page({
+            "@type": "Recipe",
+            "name": "Mac &amp; Cheese",
+            "recipeIngredient": ["1 cup <a href='/x'>cheddar</a> &#8211; shredded", "&amp;amp; more"],
+        })
+        result = extract_jsonld_recipe(soup)
+        assert result["name"] == "Mac & Cheese"
+        assert result["ingredients"] == ["1 cup cheddar – shredded", "& more"]
+
+    def test_recipe_without_ingredients_is_skipped(self):
+        soup = _jsonld_page({"@type": "Recipe", "name": "Teaser"})
+        assert extract_jsonld_recipe(soup) is None
+
+
+class TestMicrodataAndPatterns:
+    def test_microdata_keeps_spaces_between_spans(self):
+        soup = BeautifulSoup(
+            '<div itemscope itemtype="http://schema.org/Recipe"><h1 itemprop="name">Tea</h1>'
+            '<li itemprop="recipeIngredient"><span>1/4</span><span>cup</span>honey</li></div>',
+            "html.parser",
+        )
+        assert extract_microdata_recipe(soup)["ingredients"] == ["1/4 cup honey"]
+
+    def test_patterns_ignore_generic_ingredient_classes(self):
+        """Nav menus with "ingredient" in a class name used to be scraped as ingredients."""
+        soup = BeautifulSoup(
+            '<h1>Site</h1><ul class="ingredient-nav-menu"><li>Shop by ingredient</li></ul>',
+            "html.parser",
+        )
+        assert extract_html_patterns(soup) is None
+
+
+class TestScrapeFallbackOrder:
+    def _mock_page(self, mock_get, body):
+        mock_response = MagicMock()
+        mock_response.content = body
+        mock_get.return_value = mock_response
+
+    @patch("recipe_scraper.requests.get")
+    def test_uses_claude_when_no_structured_data(self, mock_get, monkeypatch):
+        self._mock_page(mock_get, "<html><body><main><h1>Grandma's Stew</h1><p>2 carrots</p></main></body></html>")
+        calls = []
+
+        def fake_ask(system, user, json_schema=None):
+            calls.append(user)
+            return json.dumps({
+                "found": True,
+                "name": "Grandma's Stew",
+                "ingredients": ["2 carrots"],
+                "instructions": [{"kind": "step", "text": "Simmer."}],
+            })
+
+        monkeypatch.setattr("models._ask_claude", fake_ask)
+        result = scrape_recipe_data("https://example.com/stew")
+
+        assert result["error"] is None
+        assert result["ingredients"] == ["2 carrots"]
+        assert result["instructions"] == "1. Simmer."
+        assert "2 carrots" in calls[0]
+
+    @patch("recipe_scraper.requests.get")
+    def test_claude_reporting_no_recipe_is_an_error(self, mock_get, monkeypatch):
+        self._mock_page(mock_get, "<html><body><p>Our top 10 dinners</p></body></html>")
+        monkeypatch.setattr(
+            "models._ask_claude",
+            lambda *a, **k: json.dumps({"found": False, "name": "", "ingredients": [], "instructions": []}),
+        )
+        assert scrape_recipe_data("https://example.com/list")["error"] is not None
+
+    @patch("recipe_scraper.requests.get")
+    def test_structured_data_skips_claude(self, mock_get, monkeypatch):
+        page = _jsonld_page({"@type": "Recipe", "name": "Chili", "recipeIngredient": ["1 lb beef"]})
+        self._mock_page(mock_get, str(page))
+
+        def fail(*a, **k):
+            raise AssertionError("Claude should not be called")
+
+        monkeypatch.setattr("models._ask_claude", fail)
+        assert scrape_recipe_data("https://example.com/chili")["name"] == "Chili"

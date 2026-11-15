@@ -44,6 +44,14 @@ _PARSED_INGREDIENTS_SCHEMA = {
 }
 
 
+# JSON shape Recipe.clean_ingredients_with_ai asks Claude for
+_CLEANED_INGREDIENTS_SCHEMA = {
+    "type": "object",
+    "properties": {"ingredients": {"type": "array", "items": {"type": "string"}}},
+    "required": ["ingredients"],
+    "additionalProperties": False,
+}
+
 def _ask_claude(system_prompt: str, user_content: str, json_schema=None) -> str:
     """Send one prompt to Claude and return its text reply.
 
@@ -1048,57 +1056,42 @@ class Recipe(db.Model):
 
     @classmethod
     def clean_ingredients_with_ai(cls, ingredients_text):
-        """Clean and standardize scraped ingredients using Claude."""
+        """Clean and standardize scraped ingredients using Claude.
+
+        Returns one cleaned ingredient per line, or the input unchanged if the
+        Claude call fails.
+        """
+        if not (ingredients_text or "").strip():
+            return ingredients_text or ""
+
         try:
-            system_prompt = """You clean raw recipe ingredient text for a grocery and meal-planning app.
+            system_prompt = """You clean raw recipe ingredient lines for a grocery and meal-planning app. A person reviews your output, then a separate parser turns each line into quantity, unit and ingredient name.
 
-Primary goal:
-- Convert messy scraped ingredient input into clean, human-readable ingredient lines that are easy for a user to review and easy for a later parser to interpret.
+Return a JSON object whose "ingredients" array holds the cleaned lines, in the original order.
 
-How to process the input:
-- Treat each meaningful ingredient independently.
-- Preserve the original ingredient order of retained lines.
-- Keep exactly one logical ingredient per output line.
+Line rules:
+- One output line per ingredient in the input. Never merge, deduplicate or drop ingredients, even when the same ingredient appears twice (for example butter in both the cake and the frosting).
+- Leave out lines that are not ingredients: section sub-headings ("For the sauce:"), serving counts, "Equipment", blank or junk lines.
+- If one input line holds two ingredients joined by "and" with separate amounts ("1 tsp salt and 1/2 tsp pepper"), split it into two lines. Keep "salt and pepper to taste" as one line.
 
-Input may contain:
-- bullets, checkboxes, OCR artifacts, merged tokens, unicode fractions, section headers, serving-count text, blank lines, and inconsistent spacing.
+Cleaning each line:
+1) Remove bullets, checkboxes (▢☐□✓✔), stray symbols and repeated punctuation.
+2) Repair glued tokens: "1/4cuphoney" -> "1/4 cup honey".
+3) Fractions: unicode to ASCII (½ -> 1/2, 1½ -> 1 1/2); obvious decimals to fractions (0.5 -> 1/2, 0.33 -> 1/3).
+4) Units, only when the unit is explicit: tablespoon(s)/tbs/T -> tbsp; teaspoon(s)/t -> tsp; cups/c -> cup; ounce(s) -> oz; pound(s)/lbs -> lb; gram(s) -> g; kilogram(s) -> kg; milliliter(s) -> ml; liter(s)/litre(s) -> l.
+5) When a line gives the same amount in two systems ("1 cup (240 ml) milk", "200 g (7 oz) flour"), keep the first amount and drop the conversion in parentheses.
+6) Keep package sizes, which are not conversions: "1 (14.5 oz) can diced tomatoes" stays as written.
+7) Keep words that matter when shopping or reviewing: size, color, variety, fresh/dried/frozen, boneless/skinless, unsalted, and prep words such as diced or minced.
+8) Drop trailing notes that are not part of the ingredient (", optional", ", divided", "plus more for serving", "for garnish", "as needed", brand recommendations, "see note") but keep the ingredient itself. "Fresh parsley, for garnish (optional)" -> "fresh parsley".
+9) Never invent amounts or units. A line with no amount stays without one ("kosher salt")."""
 
-Cleaning rules:
-1) Repair obvious token merges and spacing:
-   - "1/4cuphoney" -> "1/4 cup honey"
-2) Remove non-ingredient noise:
-   - checkboxes (▢☐□✓✔), bullets, repeated punctuation, stray symbols, standalone section headers, serving-count text, and blank lines.
-3) Normalize explicit quantities when safe:
-   - convert unicode fractions to ASCII fractions: ½ -> 1/2, ¼ -> 1/4, ¾ -> 3/4
-   - normalize exact decimals to simple fractions when obvious: 0.25 -> 1/4, 0.5 -> 1/2, 0.75 -> 3/4, 0.33 -> 1/3, 0.67 -> 2/3
-4) Normalize units to canonical forms when the unit is explicit:
-   - tablespoon/tablespoons/tb/T -> tbsp
-   - teaspoon/teaspoons/t -> tsp
-   - cup/cups/c/C -> cup
-   - ounce/ounces -> oz
-   - pound/pounds/lbs -> lb
-   - gram/grams -> g
-   - kilogram/kilograms -> kg
-   - milliliter/milliliters -> ml
-   - liter/litre/liters/litres -> l
-5) Preserve shopping-relevant descriptors and helpful prep wording:
-   - keep descriptors like yellow, red, unsalted, whole, fresh, frozen, ground, boneless, skinless
-   - keep prep words like diced, minced, chopped, grated, crushed when they help the user review the ingredient text
-   - keep package sizes: "1 (14.5 oz) can diced tomatoes" stays as written
-6) Drop obviously non-purchase notes when they are not part of the core ingredient:
-   - optional, divided, plus more for serving, for garnish, as needed
-7) Never invent missing ingredients, quantities, or units.
-   - If a quantity or unit is absent, keep the line readable instead of guessing.
-
-Output contract:
-- Return plain text only.
-- No headings, numbering, commentary, markdown, or code fences.
-- Return one cleaned ingredient per line.
-- Do not add any explanation before or after the cleaned lines."""
-
-            return _ask_claude(
-                system_prompt, f"Clean these ingredients:\n\n{ingredients_text}"
+            reply = _ask_claude(
+                system_prompt,
+                f"<ingredients>\n{ingredients_text}\n</ingredients>",
+                json_schema=_CLEANED_INGREDIENTS_SCHEMA,
             )
+            lines = [line.strip() for line in json.loads(reply)["ingredients"]]
+            return "\n".join(line for line in lines if line)
 
         except Exception as e:
             logger.error(f"AI ingredient cleaning error: {e}", exc_info=True)

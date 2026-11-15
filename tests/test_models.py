@@ -226,22 +226,27 @@ class TestRecipeModel:
             (0.5, "cup", "a very long ingredient name that exceeds"),
         ]
 
-    def test_clean_ingredients_prompt_mentions_line_order_and_no_invention(
-        self, monkeypatch
-    ):
-        """Cleaning prompt should emphasize stable line cleanup without hallucination."""
-        captured = _capture_claude_call(monkeypatch, "1/2 cup sugar")
+    def test_clean_ingredients_uses_schema_and_joins_lines(self, monkeypatch):
+        """Cleaning asks for structured output and returns one line per ingredient."""
+        captured = _capture_claude_call(
+            monkeypatch, '{"ingredients": ["1/2 cup sugar", " ", "2 tbsp butter"]}'
+        )
 
-        Recipe.clean_ingredients_with_ai("½ cup sugar")
+        result = Recipe.clean_ingredients_with_ai("½ cup sugar\n2 tablespoons butter")
 
+        assert result == "1/2 cup sugar\n2 tbsp butter"
+        assert captured["json_schema"] is models._CLEANED_INGREDIENTS_SCHEMA
+        assert "½ cup sugar" in captured["user_content"]
         system_prompt = captured["system_prompt"]
-        assert (
-            "Preserve the original ingredient order of retained lines." in system_prompt
-        )
-        assert (
-            "Never invent missing ingredients, quantities, or units." in system_prompt
-        )
-        assert "Remove non-ingredient noise" in system_prompt
+        assert "Never merge, deduplicate or drop ingredients" in system_prompt
+        assert "Never invent amounts or units" in system_prompt
+
+    def test_clean_ingredients_falls_back_to_input_on_error(self, monkeypatch):
+        def _fail(*args, **kwargs):
+            raise RuntimeError("API down")
+
+        monkeypatch.setattr("models._ask_claude", _fail)
+        assert Recipe.clean_ingredients_with_ai("2 eggs") == "2 eggs"
 
     def test_parse_prompt_mentions_json_contract_and_prep_removal(self, monkeypatch):
         """Parsing prompt should enforce strict JSON and shopping-safe normalization."""
