@@ -56,6 +56,13 @@ def create_app(config_name=None):
 
     app.config.from_object(config[config_name])
 
+    if config_name == "production":
+        # Heroku's router sits in front of the app; trust its X-Forwarded-For
+        # so rate limits key on the real client IP, not the router's 10.x IP.
+        from werkzeug.middleware.proxy_fix import ProxyFix
+
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1)
+
     # Initialize all Flask extensions (including database)
     init_extensions(app)
 

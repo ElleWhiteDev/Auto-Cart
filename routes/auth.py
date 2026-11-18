@@ -425,6 +425,8 @@ def reset_password(token: str) -> Union[str, Response]:
 
 
 @auth_bp.route("/send-invite", methods=["POST"])
+@require_login
+@limiter.limit("5 per hour", methods=["POST"])
 def send_invite_email() -> Response:
     """
     Send a generic invitation email to someone.
@@ -433,8 +435,8 @@ def send_invite_email() -> Response:
         Redirect to registration page with success/error message
     """
     invite_email = request.form.get("invite_email", "").strip()
-    invite_name = request.form.get("invite_name", "").strip()
-    sender_name = request.form.get("sender_name", "").strip()
+    invite_name = request.form.get("invite_name", "").strip()[:50]
+    sender_name = request.form.get("sender_name", "").strip()[:50]
 
     if not invite_email:
         flash("Please provide an email address", "danger")

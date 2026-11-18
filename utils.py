@@ -262,6 +262,12 @@ def send_generic_invitation_email(
         "MAIL_DEFAULT_SENDER", "support@autocart.com"
     )
 
+    # Names are user-supplied: escape them so they can't inject HTML/links
+    from markupsafe import escape
+
+    recipient_name = str(escape(recipient_name)) if recipient_name else None
+    sender_name = str(escape(sender_name)) if sender_name else None
+
     # Personalize greeting if name provided
     greeting = f"Hi {recipient_name}" if recipient_name else "Hi there"
 
