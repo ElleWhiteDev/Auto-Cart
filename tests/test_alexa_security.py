@@ -11,7 +11,7 @@ import base64
 import json
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urlencode
 
 import pytest
 from cryptography import x509
@@ -25,6 +25,10 @@ from alexa_verification import AlexaVerificationError, validate_cert_chain_url
 
 CERT_URL = "https://s3.amazonaws.com/echo.api/echo-api-cert-test.pem"
 AMAZON_REDIRECT = "https://pitangui.amazon.com/api/skill/link/M2TESTVENDOR"
+APP_REDIRECT = (
+    "https://pitangui.amazon.com/spa/skill/account-linking-status.html"
+    "?vendorId=M2TESTVENDOR"
+)
 
 
 # --- Test certificates -------------------------------------------------------
@@ -338,10 +342,10 @@ def test_stale_timestamp_is_rejected(client):
 
 
 def _authorize_url(redirect_uri=AMAZON_REDIRECT, client_id="autocart-alexa", state="xyz"):
-    return (
-        "/alexa/authorize?"
-        + f"redirect_uri={redirect_uri}&client_id={client_id}&state={state}"
+    query = urlencode(
+        {"redirect_uri": redirect_uri, "client_id": client_id, "state": state}
     )
+    return f"/alexa/authorize?{query}"
 
 
 class TestAccountLinking:
@@ -355,6 +359,14 @@ class TestAccountLinking:
             "https://pitangui.amazon.com/api/skill/link/M2TESTVENDOR/../../x",
             "https://pitangui.amazon.com:8443/api/skill/link/M2TESTVENDOR",
             "https://user@pitangui.amazon.com/api/skill/link/M2TESTVENDOR",
+            # Right shape, but another developer's vendor ID
+            "https://pitangui.amazon.com/api/skill/link/M2SOMEONEELSE",
+            APP_REDIRECT.replace("M2TESTVENDOR", "M2SOMEONEELSE"),
+            # Alexa-app shape with anything extra in the query
+            APP_REDIRECT + "&next=https://evil.example",
+            APP_REDIRECT + "&vendorId=M2SOMEONEELSE",
+            "https://pitangui.amazon.com/spa/skill/account-linking-status.html",
+            "https://pitangui.amazon.com/api/skill/link/M2TESTVENDOR?x=1",
             "",
         ],
     )
@@ -377,19 +389,22 @@ class TestAccountLinking:
             "https://pitangui.amazon.com/api/skill/link/M2TESTVENDOR",
             "https://layla.amazon.com/api/skill/link/M2TESTVENDOR",
             "https://alexa.amazon.co.jp/api/skill/link/M2TESTVENDOR",
+            # What the Alexa app actually sends when linking
+            APP_REDIRECT,
+            APP_REDIRECT.replace("pitangui", "layla"),
         ],
     )
     def test_logged_in_user_is_sent_back_to_amazon_with_token(
         self, authenticated_client, sample_user, redirect_uri
     ):
         response = authenticated_client.get(
-            _authorize_url(redirect_uri=redirect_uri, state="a%26b%3Dc")
+            _authorize_url(redirect_uri=redirect_uri, state="a&b=c")
         )
 
         assert response.status_code == 302
-        location = urlsplit(response.headers["Location"])
-        assert f"{location.scheme}://{location.netloc}{location.path}" == redirect_uri
-        fragment = parse_qs(location.fragment)
+        sent_to, _, fragment = response.headers["Location"].partition("#")
+        assert sent_to == redirect_uri
+        fragment = parse_qs(fragment)
         assert fragment["access_token"] == [sample_user.alexa_access_token]
         assert fragment["token_type"] == ["Bearer"]
         # state containing & and = comes back intact, not split into new params

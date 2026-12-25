@@ -14,14 +14,18 @@ class Config:
     # turn this off, so they can post unsigned requests
     ALEXA_VERIFY_SIGNATURE = True
 
-    # Hosts Alexa may send account-linking tokens to. The console's Account
-    # Linking page lists the redirect URLs as https://<host>/api/skill/link/<vendor id>.
+    # Hosts Alexa may send account-linking tokens to. The console lists the
+    # redirects as https://<host>/api/skill/link/<vendor id>; the Alexa app
+    # uses https://<host>/spa/skill/account-linking-status.html?vendorId=<id>.
     # Any other redirect_uri is refused so a user's token can't be stolen.
     ALEXA_REDIRECT_HOSTS = (
         "pitangui.amazon.com",
         "layla.amazon.com",
         "alexa.amazon.co.jp",
     )
+    # Your Amazon developer vendor ID: the M2... part of the console's Alexa
+    # Redirect URLs. Tokens only go to redirects for this vendor.
+    ALEXA_VENDOR_ID = os.environ.get("ALEXA_VENDOR_ID", "M2UCHQ3PPSW0K2")
     # Must match the Client ID typed into the console's Account Linking page
     ALEXA_CLIENT_ID = os.environ.get("ALEXA_CLIENT_ID", "autocart-alexa")
 

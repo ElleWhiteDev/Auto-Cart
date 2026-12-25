@@ -30,6 +30,7 @@ def app():
             # Webhook tests post unsigned requests; test_alexa_security.py
             # turns this back on to test signature checks
             "ALEXA_VERIFY_SIGNATURE": False,
+            "ALEXA_VENDOR_ID": "M2TESTVENDOR",
             "SQLALCHEMY_DATABASE_URI": "sqlite:///:memory:",
         }
     )

@@ -8,7 +8,7 @@ from typing import Tuple, Optional, Union
 from datetime import datetime
 import re
 import secrets
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import SplitResult, parse_qs, urlencode, urlsplit
 import pytz
 import requests as http_requests
 from flask import (
@@ -50,8 +50,10 @@ from logging_config import logger
 
 auth_bp = Blueprint("auth", __name__)
 
-# Path of Amazon's account-linking redirect: /api/skill/link/<vendor id>
-_ALEXA_LINK_PATH = re.compile(r"/api/skill/link/[A-Za-z0-9]+")
+# Amazon's account-linking redirect paths (see _alexa_redirect_vendor_id)
+_ALEXA_LINK_PATH = re.compile(r"/api/skill/link/([A-Za-z0-9]+)")
+_ALEXA_APP_LINK_PATH = "/spa/skill/account-linking-status.html"
+_ALEXA_VENDOR_ID = re.compile(r"[A-Za-z0-9]+")
 
 
 def _verify_hcaptcha(token: str) -> bool:
@@ -457,11 +459,30 @@ def send_invite_email() -> Response:
     return redirect(url_for("auth.register"))
 
 
-def _is_allowed_alexa_redirect(redirect_uri: str) -> bool:
-    """True only for Amazon's account-linking redirect URLs.
+def _alexa_redirect_vendor_id(parts: SplitResult) -> Optional[str]:
+    """The vendor ID in one of Amazon's two account-linking redirect shapes.
 
-    Those look like https://pitangui.amazon.com/api/skill/link/<vendor id>.
-    Anything else could hand the user's token to an attacker's site.
+    * Console-listed: /api/skill/link/<vendor id> (no query)
+    * Alexa app: /spa/skill/account-linking-status.html?vendorId=<vendor id>
+    """
+    match = _ALEXA_LINK_PATH.fullmatch(parts.path)
+    if match and not parts.query:
+        return match.group(1)
+
+    if parts.path == _ALEXA_APP_LINK_PATH:
+        params = parse_qs(parts.query, keep_blank_values=True)
+        vendor_ids = params.get("vendorId", [])
+        if list(params) == ["vendorId"] and len(vendor_ids) == 1:
+            if _ALEXA_VENDOR_ID.fullmatch(vendor_ids[0]):
+                return vendor_ids[0]
+    return None
+
+
+def _is_allowed_alexa_redirect(redirect_uri: str) -> bool:
+    """True only for Amazon's account-linking redirect URLs for our skill.
+
+    Anything else could hand the user's token to an attacker's site, or,
+    with another developer's vendor ID, to their skill via Amazon.
     """
     try:
         parts = urlsplit(redirect_uri)
@@ -469,16 +490,18 @@ def _is_allowed_alexa_redirect(redirect_uri: str) -> bool:
     except ValueError:
         return False
 
-    return (
+    if not (
         parts.scheme == "https"
         and parts.hostname in current_app.config["ALEXA_REDIRECT_HOSTS"]
         and port is None
         and not parts.username
         and not parts.password
-        and not parts.query
         and not parts.fragment
-        and _ALEXA_LINK_PATH.fullmatch(parts.path) is not None
-    )
+    ):
+        return False
+
+    vendor_id = _alexa_redirect_vendor_id(parts)
+    return vendor_id is not None and vendor_id == current_app.config["ALEXA_VENDOR_ID"]
 
 
 def _alexa_token_redirect(user: User, redirect_uri: str, state: str) -> Response:
