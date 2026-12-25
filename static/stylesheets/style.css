@@ -835,6 +835,14 @@ body.kb-open.has-tabbar { padding-bottom: 0; }
    SHOPPING MODE
    ----------------------------------- */
 .shopping-wrap { max-width: 640px; margin: 0 auto; }
+
+/* Privacy policy and other long-form text pages */
+.legal-page { max-width: 680px; margin: 0 auto; line-height: 1.65; }
+.legal-page h1 { margin-bottom: var(--space-1); }
+.legal-page h2 { margin: var(--space-6) 0 var(--space-2); font-size: 1.125rem; }
+.legal-page ul { padding-left: var(--space-5); }
+.legal-page li { margin-bottom: var(--space-2); }
+.legal-page .legal-updated { color: var(--gray-600); font-size: var(--text-sm); margin-bottom: var(--space-5); }
 .shopping-hero { display: flex; flex-direction: column; gap: var(--space-4); }
 .shopping-progress-meta { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: var(--space-2); font-size: var(--text-sm); color: var(--gray-500); }
 .shopping-progress-meta strong { font-size: var(--text-xl); color: var(--gray-900); font-variant-numeric: tabular-nums; }

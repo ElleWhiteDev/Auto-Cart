@@ -57,7 +57,8 @@ class TestAuthRoutes:
     def test_alexa_authorize_paths_load_login_page(self, client, path):
         """Test Alexa account linking aliases all serve the login page."""
         response = client.get(
-            f"{path}?redirect_uri=https://example.com/cb&state=test&client_id=autocart-alexa"
+            f"{path}?redirect_uri=https://pitangui.amazon.com/api/skill/link/M2TESTVENDOR"
+            "&state=test&client_id=autocart-alexa"
         )
 
         assert response.status_code == 200

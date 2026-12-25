@@ -32,6 +32,11 @@ Don't change it to anything containing "cart": Alexa sends any phrase with "cart
    heroku config:set ALEXA_SKILL_ID=amzn1.ask.skill.c435d4b8-0f5b-426a-a83b-56c3d6a6867b -a auto-cart
    ```
 
+### Request signatures
+
+The webhook checks every request's `Signature-256` header against Amazon's signing certificate (`alexa_verification.py`), as Amazon requires before certification.
+Unsigned or badly signed requests get a 400, so you can't `curl` the webhook directly; use the console's **Test** tab instead.
+
 ## 4. Account linking
 
 Open **Build → Tools → Account Linking** and turn on **Do you allow users to create an account or link to an existing account with you?**
@@ -40,11 +45,16 @@ Open **Build → Tools → Account Linking** and turn on **Do you allow users to
 |---|---|
 | Auth grant type | **Implicit Grant** |
 | Authorization URI | `https://autocart.online/alexa/authorize` |
-| Client ID | `autocart-alexa` (any value; the server doesn't check it) |
+| Client ID | `autocart-alexa` (must match the server's `ALEXA_CLIENT_ID`, which defaults to this) |
 | Scope | `lists` (any value) |
 | Domain list | leave empty |
 
-Choose **Save**. Then open the Alexa app on your phone, go to **More → Skills & Games → Your Skills → Dev**, open **Auto Cart**, and choose **Enable / Link account**. Log in with your Auto Cart username and password.
+Choose **Save**.
+
+The server only sends tokens to the **Alexa Redirect URLs** listed on that page (`https://pitangui.amazon.com/api/skill/link/...`, `layla.amazon.com` and `alexa.amazon.co.jp`).
+Any other `redirect_uri` gets a 400, so a crafted link can't steal a user's token.
+
+Then open the Alexa app on your phone, go to **More → Skills & Games → Your Skills → Dev**, open **Auto Cart**, and choose **Enable / Link account**. Log in with your Auto Cart username and password.
 
 ## 5. Choose which list Alexa adds to
 

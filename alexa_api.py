@@ -27,6 +27,7 @@ from models import (
     _normalize_ingredient_name,
     _normalize_measurement,
 )
+from alexa_verification import AlexaVerificationError, verify_request_signature
 from utils import format_quantity, get_est_now, parse_quantity_string
 from logging_config import logger
 
@@ -51,39 +52,43 @@ ALEXA_FALLBACK_TEXT = (
 
 
 def verify_alexa_request(f):
-    """Basic verification that a request came from Alexa.
+    """Reject any request that Alexa didn't send.
 
-    This performs lightweight checks that are sufficient for development:
+    Amazon requires these checks before a skill can be certified:
 
-    * Ensures the request timestamp is within 150 seconds of ``get_est_now()``
-    * Optionally verifies the Alexa application ID if ``ALEXA_SKILL_ID`` is set
+    * The request is signed by Amazon's ``echo-api.amazon.com`` certificate
+      (skipped only when ``ALEXA_VERIFY_SIGNATURE`` is False, as in tests)
+    * The request timestamp is within 150 seconds of now
 
-    Full certificate-chain verification is required for production but is
-    intentionally omitted here for simplicity.
+    It also rejects other skills' requests when ``ALEXA_SKILL_ID`` is set.
+    Failures return HTTP 400, which is what Amazon's certification tests expect.
     """
 
     @wraps(f)
     def decorated_function(*args, **kwargs):
         try:
+            if current_app.config.get("ALEXA_VERIFY_SIGNATURE", True):
+                # The signature covers the exact bytes Alexa sent
+                verify_request_signature(request.headers, request.get_data(cache=True))
+
             alexa_request = request.get_json() or {}
 
             # Verify timestamp freshness (within 150 seconds)
             timestamp_str = alexa_request.get("request", {}).get("timestamp")
-            if timestamp_str:
-                request_time = datetime.fromisoformat(
-                    timestamp_str.replace("Z", "+00:00")
-                )
-                current_time = (
-                    datetime.now(request_time.tzinfo)
-                    if request_time.tzinfo
-                    else get_est_now()
-                )
-                time_diff = abs((current_time - request_time).total_seconds())
-                if time_diff > 150:
-                    logger.warning(
-                        "Alexa request timestamp too old: %s seconds", time_diff
-                    )
-                    return jsonify({"error": "Request timestamp too old"}), 400
+            if not timestamp_str:
+                logger.warning("Alexa request has no timestamp")
+                return jsonify({"error": "Missing request timestamp"}), 400
+
+            request_time = datetime.fromisoformat(timestamp_str.replace("Z", "+00:00"))
+            current_time = (
+                datetime.now(request_time.tzinfo)
+                if request_time.tzinfo
+                else get_est_now()
+            )
+            time_diff = abs((current_time - request_time).total_seconds())
+            if time_diff > 150:
+                logger.warning("Alexa request timestamp too old: %s seconds", time_diff)
+                return jsonify({"error": "Request timestamp too old"}), 400
 
             # Verify application ID (if configured)
             expected_app_id = current_app.config.get("ALEXA_SKILL_ID")
@@ -99,6 +104,9 @@ def verify_alexa_request(f):
                 logger.warning("Invalid Alexa application ID: %s", app_id)
                 return jsonify({"error": "Invalid application ID"}), 403
 
+        except AlexaVerificationError as exc:
+            logger.warning("Rejected unsigned or badly signed Alexa request: %s", exc)
+            return jsonify({"error": "Invalid request signature"}), 400
         except Exception as exc:  # pragma: no cover - defensive
             logger.error("Error verifying Alexa request: %s", exc, exc_info=True)
             return jsonify({"error": "Invalid request format"}), 400

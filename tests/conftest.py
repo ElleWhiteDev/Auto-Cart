@@ -27,6 +27,9 @@ def app():
         {
             "TESTING": True,
             "WTF_CSRF_ENABLED": False,  # Disable CSRF for testing
+            # Webhook tests post unsigned requests; test_alexa_security.py
+            # turns this back on to test signature checks
+            "ALEXA_VERIFY_SIGNATURE": False,
             "SQLALCHEMY_DATABASE_URI": "sqlite:///:memory:",
         }
     )

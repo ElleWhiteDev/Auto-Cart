@@ -10,6 +10,21 @@ class Config:
     # When set, the Alexa webhook rejects requests from any other skill
     ALEXA_SKILL_ID = os.environ.get("ALEXA_SKILL_ID")
 
+    # Amazon requires checking every webhook request's signature; only tests
+    # turn this off, so they can post unsigned requests
+    ALEXA_VERIFY_SIGNATURE = True
+
+    # Hosts Alexa may send account-linking tokens to. The console's Account
+    # Linking page lists the redirect URLs as https://<host>/api/skill/link/<vendor id>.
+    # Any other redirect_uri is refused so a user's token can't be stolen.
+    ALEXA_REDIRECT_HOSTS = (
+        "pitangui.amazon.com",
+        "layla.amazon.com",
+        "alexa.amazon.co.jp",
+    )
+    # Must match the Client ID typed into the console's Account Linking page
+    ALEXA_CLIENT_ID = os.environ.get("ALEXA_CLIENT_ID", "autocart-alexa")
+
     # Session configuration - persistent sessions
     SESSION_PERMANENT = True
     PERMANENT_SESSION_LIFETIME = timedelta(days=365)  # Sessions last 1 year

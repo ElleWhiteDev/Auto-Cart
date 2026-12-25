@@ -29,6 +29,13 @@ from logging_config import logger
 main_bp = Blueprint("main", __name__)
 
 
+@main_bp.route("/privacy")
+def privacy() -> str:
+    """Public privacy policy (linked from the footer and the Alexa skill listing)."""
+    contact_email = current_app.config.get("MAIL_DEFAULT_SENDER") or "autocartgrocerylist@gmail.com"
+    return render_template("privacy.html", contact_email=contact_email)
+
+
 @main_bp.route("/")
 def homepage() -> Union[str, Response]:
     """

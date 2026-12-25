@@ -6,7 +6,9 @@ Handles user registration, login, logout, password management, and profile updat
 
 from typing import Tuple, Optional, Union
 from datetime import datetime
+import re
 import secrets
+from urllib.parse import urlencode, urlsplit
 import pytz
 import requests as http_requests
 from flask import (
@@ -47,6 +49,9 @@ from constants import FlashCategory, DEFAULT_TIMEZONE
 from logging_config import logger
 
 auth_bp = Blueprint("auth", __name__)
+
+# Path of Amazon's account-linking redirect: /api/skill/link/<vendor id>
+_ALEXA_LINK_PATH = re.compile(r"/api/skill/link/[A-Za-z0-9]+")
 
 
 def _verify_hcaptcha(token: str) -> bool:
@@ -452,10 +457,51 @@ def send_invite_email() -> Response:
     return redirect(url_for("auth.register"))
 
 
+def _is_allowed_alexa_redirect(redirect_uri: str) -> bool:
+    """True only for Amazon's account-linking redirect URLs.
+
+    Those look like https://pitangui.amazon.com/api/skill/link/<vendor id>.
+    Anything else could hand the user's token to an attacker's site.
+    """
+    try:
+        parts = urlsplit(redirect_uri)
+        port = parts.port
+    except ValueError:
+        return False
+
+    return (
+        parts.scheme == "https"
+        and parts.hostname in current_app.config["ALEXA_REDIRECT_HOSTS"]
+        and port is None
+        and not parts.username
+        and not parts.password
+        and not parts.query
+        and not parts.fragment
+        and _ALEXA_LINK_PATH.fullmatch(parts.path) is not None
+    )
+
+
+def _alexa_token_redirect(user: User, redirect_uri: str, state: str) -> Response:
+    """Send the user back to Alexa with their access token (implicit grant)."""
+    if not user.alexa_access_token:
+        user.alexa_access_token = secrets.token_urlsafe(32)
+        db.session.commit()
+
+    session.pop("alexa_oauth", None)
+    fragment = urlencode(
+        {
+            "access_token": user.alexa_access_token,
+            "token_type": "Bearer",
+            "state": state,
+        }
+    )
+    return redirect(f"{redirect_uri}#{fragment}")
+
+
 @auth_bp.route("/alexa/authorize", methods=["GET", "POST"])
 @auth_bp.route("/api/alexa/authorize", methods=["GET", "POST"])
 @auth_bp.route("/api/alex/authorize", methods=["GET", "POST"])
-def alexa_authorize() -> Response:
+def alexa_authorize() -> Union[str, Response, Tuple[str, int]]:
     """
     OAuth 2.0 Implicit Grant endpoint for Alexa Account Linking.
 
@@ -465,46 +511,47 @@ def alexa_authorize() -> Response:
     On GET: Shows login form or generates token if already logged in
     On POST: Authenticates user and generates token
 
+    Only Amazon's redirect URLs and our own client ID are accepted, so a
+    crafted link can't send a user's token anywhere else.
+
     Returns:
         Redirect to Alexa with access token in URL fragment
     """
-    # Get OAuth parameters from Alexa
-    redirect_uri = request.args.get("redirect_uri")
-    state = request.args.get("state", "")
-    client_id = request.args.get("client_id", "")
-
-    if not redirect_uri:
-        flash("Invalid authorization request - missing redirect_uri", "danger")
-        return redirect(url_for("auth.login"))
-
-    # Handle GET request
     if request.method == "GET":
+        redirect_uri = request.args.get("redirect_uri", "")
+        state = request.args.get("state", "")
+        client_id = request.args.get("client_id", "")
+
+        if client_id != current_app.config["ALEXA_CLIENT_ID"] or not (
+            _is_allowed_alexa_redirect(redirect_uri)
+        ):
+            logger.warning(
+                "Refused Alexa authorize request: client_id=%r redirect_uri=%r",
+                client_id,
+                redirect_uri,
+            )
+            return "Invalid Alexa account linking request.", 400
+
         # Store OAuth params in session for POST
-        session["alexa_oauth"] = {
-            "redirect_uri": redirect_uri,
-            "state": state,
-            "client_id": client_id,
-        }
+        session["alexa_oauth"] = {"redirect_uri": redirect_uri, "state": state}
 
         # If user is already logged in, skip login form
         if CURR_USER_KEY in session:
             user = db.session.get(User, session[CURR_USER_KEY])
             if user:
-                # Generate token if needed
-                if not user.alexa_access_token:
-                    user.alexa_access_token = secrets.token_urlsafe(32)
-                    db.session.commit()
+                return _alexa_token_redirect(user, redirect_uri, state)
 
-                token = user.alexa_access_token
-                return redirect(
-                    f"{redirect_uri}#access_token={token}&token_type=Bearer&state={state}"
-                )
+        return render_template("login.html", form=LoginForm())
 
-        # Show login form
-        form = LoginForm()
-        return render_template("login.html", form=form)
+    # POST: the login form. Only trust the parameters checked on GET.
+    oauth_params = session.get("alexa_oauth") or {}
+    redirect_uri = oauth_params.get("redirect_uri", "")
+    state = oauth_params.get("state", "")
 
-    # Handle POST request (login form submission)
+    if not _is_allowed_alexa_redirect(redirect_uri):
+        flash("Authorization session expired. Please try again.", "danger")
+        return redirect(url_for("auth.login"))
+
     form = LoginForm()
 
     if not form.validate_on_submit():
@@ -520,29 +567,5 @@ def alexa_authorize() -> Response:
         flash("Invalid credentials.", "danger")
         return render_template("login.html", form=form)
 
-    # Log the user in
     do_login(user)
-
-    # Get OAuth params from session
-    oauth_params = session.get("alexa_oauth", {})
-    redirect_uri = oauth_params.get("redirect_uri")
-    state = oauth_params.get("state", "")
-
-    if not redirect_uri:
-        flash("Authorization session expired. Please try again.", "danger")
-        return redirect(url_for("auth.login"))
-
-    # Generate alexa_access_token if not present
-    if not user.alexa_access_token:
-        user.alexa_access_token = secrets.token_urlsafe(32)
-        db.session.commit()
-
-    token = user.alexa_access_token
-
-    # Clean up session
-    session.pop("alexa_oauth", None)
-
-    # Redirect back to Alexa with token in URL fragment (implicit grant)
-    return redirect(
-        f"{redirect_uri}#access_token={token}&token_type=Bearer&state={state}"
-    )
+    return _alexa_token_redirect(user, redirect_uri, state)
