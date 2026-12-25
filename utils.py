@@ -279,7 +279,7 @@ def send_generic_invitation_email(
 
     subject = "Check out Auto-Cart - Your Kitchen's New Best Friend!"
 
-    # Create HTML email body (truncated for brevity - full version in original)
+    # HTML body; keep its content in step with text_body below
     html_body = f"""
     <html>
     <head>
@@ -290,6 +290,12 @@ def send_generic_invitation_email(
             .content {{ background-color: #f9f9f9; padding: 30px; border: 1px solid #ddd; }}
             .button {{ display: inline-block; padding: 12px 24px; background-color: #004c91; color: white !important; text-decoration: none; border-radius: 5px; margin: 20px 0; font-weight: 600; }}
             .features {{ background-color: white; padding: 20px; margin: 20px 0; border-left: 4px solid #004c91; border-radius: 5px; }}
+            .features h4 {{ color: #004c91; margin: 18px 0 6px 0; }}
+            .features h4:first-of-type {{ margin-top: 4px; }}
+            .features ul {{ margin: 0; padding-left: 20px; }}
+            .steps {{ background-color: white; padding: 20px; margin: 20px 0; border-radius: 5px; border: 1px solid #ddd; }}
+            .step {{ margin: 12px 0; }}
+            .step-num {{ display: inline-block; width: 26px; height: 26px; line-height: 26px; text-align: center; border-radius: 50%; background-color: #004c91; color: white; font-weight: 700; margin-right: 8px; }}
             .footer {{ text-align: center; padding: 20px; color: #999; font-size: 12px; }}
         </style>
     </head>
@@ -302,14 +308,11 @@ def send_generic_invitation_email(
                 <p><strong>{greeting}!</strong></p>
                 <p>{opening_line}</p>
 
-                <div class="features">
-                    <h3>🛒 What Makes Auto-Cart Special?</h3>
-                    <ul>
-                        <li><strong>Recipe & Meal Planning</strong> - Save recipes, plan meals, assign cooks</li>
-                        <li><strong>Smart Shopping</strong> - Auto-generate lists, Kroger integration</li>
-                        <li><strong>Multiple Households</strong> - Manage multiple households easily</li>
-                        <li><strong>AI-Powered</strong> - Smart consolidation and recipe parsing</li>
-                    </ul>
+                <div class="steps">
+                    <h3>🚀 Get Started in 3 Steps</h3>
+                    <div class="step"><span class="step-num">1</span><strong>Add your recipes.</strong> Paste a link from any recipe site and Auto-Cart pulls out the ingredients for you, or type in a family favorite.</div>
+                    <div class="step"><span class="step-num">2</span><strong>Plan your week.</strong> Drop recipes (or simple meals like "leftovers") onto the meal planner and choose who's cooking.</div>
+                    <div class="step"><span class="step-num">3</span><strong>Shop.</strong> Auto-Cart builds one combined list from the whole week. Send it to your Kroger cart in one click, or take it to the store in Shopping Mode.</div>
                 </div>
 
                 <div style="text-align: center; margin: 30px 0;">
@@ -319,6 +322,52 @@ def send_generic_invitation_email(
                 <p style="text-align: center; color: #666; font-size: 14px;">
                     It's completely free to use - no credit card required!
                 </p>
+
+                <div class="features">
+                    <h3>🛒 A Closer Look at What You Can Do</h3>
+
+                    <h4>📖 Recipes</h4>
+                    <ul>
+                        <li><strong>Import from any URL</strong> - AI reads the recipe page and saves the ingredients, so you don't retype anything</li>
+                        <li><strong>Add by hand</strong> - Type or paste an ingredient list and Auto-Cart sorts out quantities and units</li>
+                        <li><strong>Notes and sources</strong> - Keep your tweaks and a link back to the original</li>
+                        <li><strong>Similar Recipes</strong> - Get ideas for meals that reuse ingredients you're already buying, so your list stays short</li>
+                    </ul>
+
+                    <h4>📅 Meal Planning</h4>
+                    <ul>
+                        <li><strong>Weekly planner</strong> - Plan breakfast, lunch, and dinner across the week</li>
+                        <li><strong>Assign cooks</strong> - Put one or more people on each meal, and they get notified</li>
+                        <li><strong>Custom meals</strong> - Add "takeout" or "leftovers" without needing a recipe</li>
+                        <li><strong>Helpful reminders</strong> - A daily summary of plan changes and a Sunday evening nudge to plan the week ahead (you can turn either off)</li>
+                    </ul>
+
+                    <h4>🛍️ Shopping</h4>
+                    <ul>
+                        <li><strong>One smart list</strong> - Matching ingredients are combined ("1 cup milk" + "2 cups milk" = "3 cups milk")</li>
+                        <li><strong>Edit anything</strong> - Change quantities, units, or names right in the list, or add extra items</li>
+                        <li><strong>Kroger cart export</strong> - Connect your Kroger account and fill your pickup or delivery cart in one click</li>
+                        <li><strong>Shopping Mode</strong> - A live checklist for the store that the whole household can shop from at once</li>
+                        <li><strong>Email your list</strong> - Send it to anyone, even if they don't use Auto-Cart</li>
+                    </ul>
+
+                    <h4>👨‍👩‍👧 Households</h4>
+                    <ul>
+                        <li><strong>Share with your people</strong> - Family, roommates, or a vacation home each get their own recipes, plans, and lists</li>
+                        <li><strong>Real-time sync</strong> - When someone edits a recipe or checks off an item, everyone sees it right away</li>
+                        <li><strong>Belong to more than one</strong> - Switch between households whenever you need to</li>
+                    </ul>
+
+                    <h4>🗣️ Hands-Free and On the Go</h4>
+                    <ul>
+                        <li><strong>Alexa</strong> - Enable the Auto-Cart skill and say "Alexa, tell auto pantry to add eggs" to update your list hands-free</li>
+                        <li><strong>Works great on your phone</strong> - Add Auto-Cart to your home screen and it opens like an app</li>
+                    </ul>
+                </div>
+
+                <div style="text-align: center; margin: 30px 0 10px 0;">
+                    <a href="{register_url}" class="button">Create Your Free Account</a>
+                </div>
             </div>
             <div class="footer">
                 <p>This invitation was sent from Auto-Cart</p>
@@ -335,15 +384,45 @@ def send_generic_invitation_email(
 
 {opening_line}
 
-WHAT MAKES AUTO-CART SPECIAL?
-• Recipe & Meal Planning - Save recipes, plan meals, assign cooks
-• Smart Shopping - Auto-generate lists, Kroger integration
-• Multiple Households - Manage multiple households easily
-• AI-Powered - Smart consolidation and recipe parsing
+GET STARTED IN 3 STEPS
+1. Add your recipes. Paste a link from any recipe site and Auto-Cart pulls out the ingredients for you, or type in a family favorite.
+2. Plan your week. Drop recipes (or simple meals like "leftovers") onto the meal planner and choose who's cooking.
+3. Shop. Auto-Cart builds one combined list from the whole week. Send it to your Kroger cart in one click, or take it to the store in Shopping Mode.
 
-GET STARTED:
 Try Auto-Cart free at: {register_url}
 (No credit card required!)
+
+A CLOSER LOOK AT WHAT YOU CAN DO
+
+RECIPES
+• Import from any URL - AI reads the recipe page and saves the ingredients, so you don't retype anything
+• Add by hand - Type or paste an ingredient list and Auto-Cart sorts out quantities and units
+• Notes and sources - Keep your tweaks and a link back to the original
+• Similar Recipes - Get ideas for meals that reuse ingredients you're already buying, so your list stays short
+
+MEAL PLANNING
+• Weekly planner - Plan breakfast, lunch, and dinner across the week
+• Assign cooks - Put one or more people on each meal, and they get notified
+• Custom meals - Add "takeout" or "leftovers" without needing a recipe
+• Helpful reminders - A daily summary of plan changes and a Sunday evening nudge to plan the week ahead (you can turn either off)
+
+SHOPPING
+• One smart list - Matching ingredients are combined ("1 cup milk" + "2 cups milk" = "3 cups milk")
+• Edit anything - Change quantities, units, or names right in the list, or add extra items
+• Kroger cart export - Connect your Kroger account and fill your pickup or delivery cart in one click
+• Shopping Mode - A live checklist for the store that the whole household can shop from at once
+• Email your list - Send it to anyone, even if they don't use Auto-Cart
+
+HOUSEHOLDS
+• Share with your people - Family, roommates, or a vacation home each get their own recipes, plans, and lists
+• Real-time sync - When someone edits a recipe or checks off an item, everyone sees it right away
+• Belong to more than one - Switch between households whenever you need to
+
+HANDS-FREE AND ON THE GO
+• Alexa - Enable the Auto-Cart skill and say "Alexa, tell auto pantry to add eggs" to update your list hands-free
+• Works great on your phone - Add Auto-Cart to your home screen and it opens like an app
+
+Create your free account: {register_url}
 
 ---
 This invitation was sent from Auto-Cart
