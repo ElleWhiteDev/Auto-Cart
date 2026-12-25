@@ -285,6 +285,124 @@ class TestAlexaRoutes:
         assert items[0].recipe_ingredient.measurement == "lb"
         assert items[0].recipe_ingredient.quantity == 4.0
 
+    @staticmethod
+    def _say_add(client, token, item, quantity=None, unit=None):
+        """Post an AddItemIntent the way Alexa sends it; return the spoken reply."""
+        slots = {"item": {"name": "item", "value": item}}
+        if quantity:
+            slots["quantity"] = {"name": "quantity", "value": quantity}
+        if unit:
+            slots["measurement"] = {
+                "name": "measurement",
+                "value": unit,
+                "resolutions": {
+                    "resolutionsPerAuthority": [
+                        {
+                            "status": {"code": "ER_SUCCESS_MATCH"},
+                            "values": [{"value": {"name": unit, "id": unit}}],
+                        }
+                    ]
+                },
+            }
+        payload = _alexa_request_payload(
+            {"type": "IntentRequest", "intent": {"name": "AddItemIntent", "slots": slots}},
+            access_token=token,
+        )
+        response = client.post("/api/alexa/webhook", json=payload)
+        assert response.status_code == 200
+        return response.get_json()["response"]["outputSpeech"]["text"]
+
+    @pytest.fixture
+    def alexa_user(self, db_session, sample_user, sample_grocery_list):
+        sample_user.alexa_access_token = "test-alexa-token"
+        sample_user.alexa_default_grocery_list_id = sample_grocery_list.id
+        db_session.commit()
+        return sample_user
+
+    def _list_items(self, grocery_list):
+        return [
+            (i.recipe_ingredient.quantity, i.recipe_ingredient.measurement,
+             i.recipe_ingredient.ingredient_name)
+            for i in GroceryListItem.query.filter_by(grocery_list_id=grocery_list.id)
+        ]
+
+    def test_alexa_add_keeps_grocery_units_like_gallon(
+        self, client, alexa_user, sample_grocery_list
+    ):
+        """'a gallon of milk' is 1 gallon milk, not '1 unit gallon milk'."""
+        speech = self._say_add(client, "test-alexa-token", "milk", "1", "gallon")
+        assert "Added 1 gallon of milk" in speech
+
+        speech = self._say_add(client, "test-alexa-token", "milk", "1", "gallons")
+        assert "Added 1 gallon of milk" in speech
+
+        assert self._list_items(sample_grocery_list) == [(2.0, "gallon", "milk")]
+
+    def test_alexa_add_speaks_plural_units(self, client, alexa_user):
+        speech = self._say_add(client, "test-alexa-token", "cereal", "2", "box")
+        assert "Added 2 boxes of cereal" in speech
+
+    def test_alexa_add_folds_unknown_unit_words_into_name(
+        self, client, alexa_user, sample_grocery_list
+    ):
+        """A word that isn't a unit stays in the item name, counted as units."""
+        self._say_add(client, "test-alexa-token", "tortillas", "2", "stacks")
+        assert self._list_items(sample_grocery_list) == [(2.0, "unit", "stacks tortillas")]
+
+    @pytest.mark.parametrize(
+        "first, second",
+        [
+            ("banana", "bananas"),
+            ("bananas", "banana"),
+            ("strawberry", "strawberries"),
+            ("potato", "potatoes"),
+            ("peach", "peaches"),
+            ("cookie", "cookies"),
+        ],
+    )
+    def test_alexa_add_merges_singular_and_plural(
+        self, client, alexa_user, sample_grocery_list, first, second
+    ):
+        self._say_add(client, "test-alexa-token", first, "1")
+        self._say_add(client, "test-alexa-token", second, "2")
+
+        items = self._list_items(sample_grocery_list)
+        assert len(items) == 1
+        quantity, measurement, name = items[0]
+        assert (quantity, measurement) == (3.0, "unit")
+        # More than one, so it's shown with the plural that was said
+        plural = second if second.endswith("s") else first
+        assert name == plural
+
+    def test_alexa_add_keeps_different_items_apart(
+        self, client, alexa_user, sample_grocery_list
+    ):
+        """Matching only ignores plurals, not real differences."""
+        for item in ("hummus", "glass noodles", "red onion", "onion"):
+            self._say_add(client, "test-alexa-token", item)
+        assert len(self._list_items(sample_grocery_list)) == 4
+
+    def test_alexa_read_list_speaks_whole_numbers_and_units(
+        self, client, db_session, alexa_user, sample_grocery_list
+    ):
+        """Reads '2 lb of onion', not '2.0 lb of onion'."""
+        self._say_add(client, "test-alexa-token", "onions", "2", "lb")
+        self._say_add(client, "test-alexa-token", "milk", "2", "gallon")
+        self._say_add(client, "test-alexa-token", "bananas", "6")
+
+        response = client.post(
+            "/api/alexa/webhook",
+            json=_alexa_request_payload(
+                {"type": "IntentRequest", "intent": {"name": "ReadListIntent", "slots": {}}},
+                access_token="test-alexa-token",
+            ),
+        )
+        speech = response.get_json()["response"]["outputSpeech"]["text"]
+        assert "2 lb of onion" in speech
+        assert "2 gallons of milk" in speech
+        assert "6 bananas" in speech
+        assert ".0" not in speech
+
     def test_alexa_webhook_read_list_intent_reads_existing_items(
         self,
         client,

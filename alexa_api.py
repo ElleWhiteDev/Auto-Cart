@@ -328,6 +328,69 @@ def _parse_spoken_quantity(quantity_raw) -> float:
     return quantity
 
 
+# Grocery units the voice model can hear that recipes don't use. Recipe units
+# (lb, cup, ...) come from _CANONICAL_MEASUREMENTS; these are Alexa-only, so
+# "a gallon of milk" is stored as "1 gallon milk", not "1 unit gallon milk".
+_ALEXA_GROCERY_UNITS = {
+    "gallon": "gallon", "gallons": "gallon", "gal": "gallon",
+    "quart": "quart", "quarts": "quart", "qt": "quart",
+    "pint": "pint", "pints": "pint", "pt": "pint",
+    "dozen": "dozen", "dozens": "dozen",
+    "bag": "bag", "bags": "bag",
+    "box": "box", "boxes": "box",
+    "bottle": "bottle", "bottles": "bottle",
+    "jar": "jar", "jars": "jar",
+    "carton": "carton", "cartons": "carton",
+    "bunch": "bunch", "bunches": "bunch",
+    "loaf": "loaf", "loaves": "loaf",
+    "package": "package", "packages": "package",
+}
+_ALEXA_UNIT_PLURALS = {"box": "boxes", "bunch": "bunches", "dozen": "dozen", "loaf": "loaves"}
+
+
+def _alexa_measurement(measurement_text: str) -> Optional[str]:
+    """Canonical unit for what Alexa heard, or None if it isn't a unit we know."""
+    lowered = measurement_text.strip().lower()
+    if lowered in _ALEXA_GROCERY_UNITS:
+        return _ALEXA_GROCERY_UNITS[lowered]
+    measurement = _normalize_measurement(lowered)
+    return measurement if measurement in _CANONICAL_MEASUREMENTS else None
+
+
+def _item_match_key(ingredient_name: str) -> str:
+    """Compare names so "banana"/"bananas" and "berry"/"berries" match.
+
+    Only used for matching, never shown, so it only needs to map singular and
+    plural forms of the same word together.
+    """
+    words = _normalize_ingredient_name(ingredient_name).split()
+    if not words:
+        return ""
+    word = words[-1]
+    if len(word) > 3 and word.endswith("ies"):
+        word = word[:-3] + "y"
+    elif word.endswith(("oes", "ches", "shes", "xes", "sses")):
+        word = word[:-2]
+    elif word.endswith("s") and not word.endswith(("ss", "us", "is")):
+        word = word[:-1]
+    if word.endswith("ie"):  # cookie/cookies -> cooky either way
+        word = word[:-2] + "y"
+    return " ".join(words[:-1] + [word])
+
+
+def _speech_phrase(quantity, measurement: Optional[str], name: str) -> str:
+    """Phrase an item for Alexa: "milk", "6 bananas", "2 gallons of milk"."""
+    spoken_quantity = format_quantity(quantity) if quantity else ""
+    measurement = (measurement or "").strip()
+    if spoken_quantity and measurement and measurement != "unit":
+        if spoken_quantity != "1" and measurement in _ALEXA_GROCERY_UNITS.values():
+            measurement = _ALEXA_UNIT_PLURALS.get(measurement, measurement + "s")
+        return f"{spoken_quantity} {measurement} of {name}"
+    if spoken_quantity and spoken_quantity != "1":
+        return f"{spoken_quantity} {name}"
+    return name
+
+
 def _build_alexa_ingredient(
     item_name: str,
     quantity_raw: Optional[str],
@@ -342,10 +405,10 @@ def _build_alexa_ingredient(
 
     quantity = _parse_spoken_quantity(quantity_raw)
     measurement_text = (measurement_slot or "").strip()
-    measurement = _normalize_measurement(measurement_text) if measurement_text else "unit"
+    measurement = _alexa_measurement(measurement_text) if measurement_text else "unit"
     name_text = item_name
-    if measurement not in _CANONICAL_MEASUREMENTS:
-        # e.g. "two bags of onions": keep "bags" in the name, count as units
+    if measurement is None:
+        # A word we don't know as a unit: keep it in the name, count as units
         name_text = f"{measurement_text} {item_name}"
         measurement = "unit"
 
@@ -366,11 +429,18 @@ def _add_ingredient_to_list(grocery_list: GroceryList, user: User, ingredient: d
             not list_item.completed
             and existing is not None
             and existing.recipe_id is None
-            and _normalize_ingredient_name(existing.ingredient_name)
-            == ingredient["ingredient_name"]
+            and _item_match_key(existing.ingredient_name)
+            == _item_match_key(ingredient["ingredient_name"])
             and _normalize_measurement(existing.measurement) == ingredient["measurement"]
         ):
             existing.quantity = (existing.quantity or 0) + ingredient["quantity"]
+            # "add a banana" then "add 6 bananas": show the plural for counts above one
+            if (
+                ingredient["measurement"] == "unit"
+                and existing.quantity != 1
+                and ingredient["ingredient_name"].endswith("s")
+            ):
+                existing.ingredient_name = ingredient["ingredient_name"]
             break
     else:
         recipe_ingredient = RecipeIngredient(
@@ -397,14 +467,9 @@ def _add_ingredient_to_list(grocery_list: GroceryList, user: User, ingredient: d
 def _spoken_ingredient(ingredient: dict) -> str:
     """Phrase an ingredient for Alexa to read back, e.g. "2 lb of onion"."""
 
-    quantity = format_quantity(ingredient["quantity"])
-    measurement = ingredient["measurement"]
-    name = ingredient["ingredient_name"]
-    if measurement != "unit":
-        return f"{quantity} {measurement} of {name}"
-    if quantity != "1":
-        return f"{quantity} {name}"
-    return name
+    return _speech_phrase(
+        ingredient["quantity"], ingredient["measurement"], ingredient["ingredient_name"]
+    )
 
 
 def _empty_list_response():
@@ -424,14 +489,7 @@ def _format_list_item_for_speech(list_item: GroceryListItem) -> Optional[str]:
     if not name:
         return None
 
-    qty = ingredient.quantity
-    meas = (ingredient.measurement or "").strip() if ingredient.measurement else ""
-
-    if qty and meas and meas != "unit":
-        return f"{qty} {meas} of {name}"
-    if qty:
-        return f"{qty} {name}"
-    return name
+    return _speech_phrase(ingredient.quantity, ingredient.measurement, name)
 
 
 def _get_spoken_item_names(unchecked_items):
