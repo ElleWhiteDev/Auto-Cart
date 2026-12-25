@@ -38,7 +38,7 @@
 
 		<!-- Our Design System -->
 		<link rel="stylesheet" href="/static/stylesheets/design-system.css?v=11" />
-		<link rel="stylesheet" href="/static/stylesheets/style.css?v=14" />
+		<link rel="stylesheet" href="/static/stylesheets/style.css?v=16" />
 
 		<!-- JavaScript -->
 		<script src="/static/js/main.js?v=5" defer></script>
@@ -145,7 +145,7 @@
 				<i class="fas fa-calendar-days"></i><span>Meal Plan</span>
 			</a>
 			<a href="{{ url_for('grocery.shopping_mode') }}" class="tabbar-item{% if ep == 'grocery.shopping_mode' %} active{% endif %}">
-				<i class="fas fa-store"></i><span>Shop</span>
+				<i class="fas fa-store"></i><span>Shopping</span>
 			</a>
 			<a href="{{ url_for('main.household_settings') }}" class="tabbar-item{% if ep == 'main.household_settings' %} active{% endif %}">
 				<i class="fas fa-house-user"></i><span>Household</span>

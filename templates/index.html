@@ -130,9 +130,9 @@
 					{{ form.url.label(class="form-label") }}
 					{{ form.url(class="form-input", placeholder="https://example.com/recipe") }}
 					<div class="field-tools">
-						<button type="button" id="extract-ai-btn" class="btn btn-secondary btn-sm">
+						<button type="button" id="extract-ai-btn" class="btn btn-secondary btn-sm" title="Read the recipe page and fill in the name, ingredients and notes">
 							<span id="extract-spinner" class="d-none">⏳</span>
-							<i class="fas fa-robot"></i> Extract with AI
+							<i class="fas fa-link"></i> Fill in from link
 						</button>
 					</div>
 					{% for error in form.url.errors %}
@@ -145,9 +145,9 @@
 					{{ form.ingredients_text.label(class="form-label") }}
 					{{ form.ingredients_text(class="form-textarea", rows="6", placeholder="Enter ingredients, one per line...") }}
 					<div class="field-tools">
-						<button type="button" id="standardize-btn" class="btn btn-secondary btn-sm">
+						<button type="button" id="standardize-btn" class="btn btn-secondary btn-sm" title="Rewrite the pasted ingredients as one item per line with quantity and unit">
 							<span id="standardize-spinner" class="d-none">⏳</span>
-<i class="fas fa-wand-magic-sparkles"></i> Standardize Ingredients
+<i class="fas fa-wand-magic-sparkles"></i> Clean up formatting
 						</button>
 					</div>
 					{% for error in form.ingredients_text.errors %}
@@ -281,16 +281,16 @@
 
 		<!-- Primary actions: sticky above the tab bar on phones -->
 		<div class="pantry-actions sticky-cta">
-			<button type="button" onclick="openKrogerAuth()" class="btn btn-accent pantry-kroger">
-				<i class="fas fa-cart-plus"></i><span><span class="label-long">Send to </span>Kroger cart</span>
+			<button type="button" onclick="openKrogerAuth()" class="btn btn-accent pantry-kroger" title="Pick a Kroger product for each item and add them to your Kroger cart">
+				<i class="fas fa-cart-plus"></i><span>Send to Kroger cart</span>
 			</button>
 			{% if g.grocery_list %}
-			<a href="{{ url_for('grocery.shopping_mode') }}" class="btn btn-outline" title="Shop in store">
-				<i class="fas fa-store"></i><span>Shop</span>
+			<a href="{{ url_for('grocery.shopping_mode') }}" class="btn btn-outline pantry-shop" title="Check items off as you shop in a store">
+				<i class="fas fa-store"></i><span>Shop in store</span>
 			</a>
 			{% endif %}
-			<a class="btn btn-outline" href="#email-modal" id="email-modal-trigger" title="Email list">
-				<i class="fas fa-envelope"></i><span>Email</span>
+			<a class="btn btn-outline" href="#email-modal" id="email-modal-trigger" title="Email this list and recipes to anyone">
+				<i class="fas fa-envelope"></i><span>Email list</span>
 			</a>
 		</div>
 

@@ -350,7 +350,7 @@ body.kb-open.has-tabbar { padding-bottom: 0; }
 
 .pantry-actions {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--space-2);
   padding: var(--space-3) var(--space-4);
   border-top: 1px solid var(--border);
@@ -361,14 +361,17 @@ body.kb-open.has-tabbar { padding-bottom: 0; }
 .pantry-actions .btn-outline { padding: 0 var(--space-3); }
 .pantry-kroger { min-width: 0; }
 .pantry-kroger > span { overflow: hidden; text-overflow: ellipsis; }
-.pantry-kroger .label-long { display: none; }
+/* Phones reach Shopping from the tab bar, so the bar keeps two clear actions */
+.pantry-actions .pantry-shop { display: none; }
 .pantry-actions .btn-outline span { display: none; }      /* icon-only on very small phones */
-@media (min-width: 360px) { .pantry-actions .btn-outline span { display: inline; } }
+@media (min-width: 340px) { .pantry-actions .btn-outline span { display: inline; } }
 
 @media (min-width: 769px) {
   .pantry-actions { order: 3; border-top: 0; border-bottom: 1px solid var(--border); border-radius: 0; padding: var(--space-3) var(--space-5); }
   .pantry-actions .btn { min-height: var(--control-h); }
-  .pantry-kroger .label-long { display: inline; }
+  .pantry-actions { grid-template-columns: 1fr 1fr; }
+  .pantry-actions .pantry-kroger { grid-column: 1 / -1; }
+  .pantry-actions .pantry-shop { display: inline-flex; }
   .pantry-meta .meta-count { display: inline; }
   .pantry-meta .meta-count + span::before { content: '·'; }
   .grocery-list-content { padding: var(--space-2) var(--space-5) var(--space-3); }
