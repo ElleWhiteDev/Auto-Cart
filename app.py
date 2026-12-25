@@ -85,7 +85,9 @@ def create_app(config_name=None):
     # Register all blueprints
     register_blueprints(app)
 
-    # Register Alexa API blueprint
+    # Register Alexa API blueprint. All Alexa traffic arrives from Amazon's
+    # shared IPs, so the per-IP default limits would throttle every user at once.
+    limiter.exempt(alexa_bp)
     app.register_blueprint(alexa_bp)
 
     return app

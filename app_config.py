@@ -7,6 +7,9 @@ class Config:
 
     SECRET_KEY = os.environ.get("SECRET_KEY") or "dev-secret-key"
 
+    # When set, the Alexa webhook rejects requests from any other skill
+    ALEXA_SKILL_ID = os.environ.get("ALEXA_SKILL_ID")
+
     # Session configuration - persistent sessions
     SESSION_PERMANENT = True
     PERMANENT_SESSION_LIFETIME = timedelta(days=365)  # Sessions last 1 year

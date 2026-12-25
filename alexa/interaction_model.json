@@ -1,0 +1,81 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "auto cart",
+      "intents": [
+        {
+          "name": "AddItemIntent",
+          "slots": [
+            { "name": "quantity", "type": "AMAZON.NUMBER" },
+            { "name": "measurement", "type": "MEASUREMENT" },
+            { "name": "item", "type": "AMAZON.Food" }
+          ],
+          "samples": [
+            "add {item}",
+            "add some {item}",
+            "add {quantity} {item}",
+            "add {quantity} {measurement} {item}",
+            "add {quantity} {measurement} of {item}",
+            "add {item} to my list",
+            "add {item} to my pantry list",
+            "add {quantity} {item} to my list",
+            "add {quantity} {measurement} {item} to my list",
+            "add {quantity} {measurement} of {item} to my list",
+            "put {item} on my list",
+            "put {quantity} {item} on my list",
+            "put {quantity} {measurement} {item} on my list",
+            "put {quantity} {measurement} of {item} on my list",
+            "we need {item}",
+            "we need {quantity} {item}",
+            "we need {quantity} {measurement} of {item}",
+            "i need {item}",
+            "i need {quantity} {measurement} of {item}"
+          ]
+        },
+        {
+          "name": "ReadListIntent",
+          "slots": [],
+          "samples": [
+            "what is on my list",
+            "what's on my list",
+            "what is on my pantry list",
+            "read my list",
+            "read my pantry list",
+            "what do i need",
+            "what do we need"
+          ]
+        },
+        { "name": "AMAZON.HelpIntent", "samples": [] },
+        { "name": "AMAZON.CancelIntent", "samples": [] },
+        { "name": "AMAZON.StopIntent", "samples": [] },
+        { "name": "AMAZON.NavigateHomeIntent", "samples": [] },
+        { "name": "AMAZON.FallbackIntent", "samples": [] }
+      ],
+      "types": [
+        {
+          "name": "MEASUREMENT",
+          "values": [
+            { "name": { "value": "lb", "synonyms": ["pound", "pounds", "lbs"] } },
+            { "name": { "value": "oz", "synonyms": ["ounce", "ounces"] } },
+            { "name": { "value": "cup", "synonyms": ["cups"] } },
+            { "name": { "value": "tbsp", "synonyms": ["tablespoon", "tablespoons"] } },
+            { "name": { "value": "tsp", "synonyms": ["teaspoon", "teaspoons"] } },
+            { "name": { "value": "g", "synonyms": ["gram", "grams"] } },
+            { "name": { "value": "kg", "synonyms": ["kilogram", "kilograms", "kilo", "kilos"] } },
+            { "name": { "value": "l", "synonyms": ["liter", "liters", "litre", "litres"] } },
+            { "name": { "value": "ml", "synonyms": ["milliliter", "milliliters"] } },
+            { "name": { "value": "bag", "synonyms": ["bags"] } },
+            { "name": { "value": "can", "synonyms": ["cans"] } },
+            { "name": { "value": "box", "synonyms": ["boxes"] } },
+            { "name": { "value": "bunch", "synonyms": ["bunches"] } },
+            { "name": { "value": "dozen", "synonyms": [] } },
+            { "name": { "value": "package", "synonyms": ["packages", "pack", "packs"] } },
+            { "name": { "value": "bottle", "synonyms": ["bottles"] } },
+            { "name": { "value": "jar", "synonyms": ["jars"] } },
+            { "name": { "value": "gallon", "synonyms": ["gallons"] } }
+          ]
+        }
+      ]
+    }
+  }
+}

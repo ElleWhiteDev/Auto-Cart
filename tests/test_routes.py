@@ -191,21 +191,6 @@ class TestAlexaRoutes:
         sample_user.alexa_default_grocery_list_id = sample_grocery_list.id
         db_session.commit()
 
-        monkeypatch.setattr(
-            "alexa_api.Recipe.parse_ingredients",
-            lambda ingredient_text: [
-                {
-                    "quantity": "1",
-                    "measurement": "unit",
-                    "ingredient_name": "bananas",
-                }
-            ],
-        )
-        monkeypatch.setattr(
-            "alexa_api.GroceryList.consolidate_ingredients_with_ai",
-            lambda ingredients: ingredients,
-        )
-
         response = client.post(
             "/api/alexa/webhook",
             json=_alexa_request_payload(
@@ -224,7 +209,7 @@ class TestAlexaRoutes:
 
         assert response.status_code == 200
         data = response.get_json()
-        assert "I've added bananas" in data["response"]["outputSpeech"]["text"]
+        assert "Added bananas" in data["response"]["outputSpeech"]["text"]
 
         items = GroceryListItem.query.filter_by(
             grocery_list_id=sample_grocery_list.id,
@@ -232,6 +217,72 @@ class TestAlexaRoutes:
         ).all()
         assert len(items) == 1
         assert items[0].recipe_ingredient.ingredient_name == "bananas"
+
+    def test_alexa_webhook_add_item_with_quantity_and_unit_merges(
+        self,
+        client,
+        db_session,
+        monkeypatch,
+        sample_user,
+        sample_grocery_list,
+    ):
+        """'add two pounds of onions' twice sums into one 4 lb item, no AI calls."""
+        sample_user.alexa_access_token = "test-alexa-token"
+        sample_user.alexa_default_grocery_list_id = sample_grocery_list.id
+        db_session.commit()
+
+        def fail(*args, **kwargs):
+            raise AssertionError("Alexa add path must not call the AI")
+
+        monkeypatch.setattr("models._ask_claude", fail)
+
+        payload = _alexa_request_payload(
+            {
+                "type": "IntentRequest",
+                "intent": {
+                    "name": "AddItemIntent",
+                    "slots": {
+                        "quantity": {"name": "quantity", "value": "2"},
+                        "measurement": {
+                            "name": "measurement",
+                            "value": "pounds",
+                            "resolutions": {
+                                "resolutionsPerAuthority": [
+                                    {
+                                        "status": {"code": "ER_SUCCESS_MATCH"},
+                                        "values": [
+                                            {"value": {"name": "lb", "id": "lb"}}
+                                        ],
+                                    }
+                                ]
+                            },
+                        },
+                        "item": {"name": "item", "value": "onions"},
+                    },
+                },
+            },
+            access_token=sample_user.alexa_access_token,
+        )
+
+        response = client.post("/api/alexa/webhook", json=payload)
+        assert response.status_code == 200
+        assert (
+            "Added 2 lb of onion"
+            in response.get_json()["response"]["outputSpeech"]["text"]
+        )
+
+        payload["request"]["timestamp"] = (
+            datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        )
+        client.post("/api/alexa/webhook", json=payload)
+
+        items = GroceryListItem.query.filter_by(
+            grocery_list_id=sample_grocery_list.id
+        ).all()
+        assert len(items) == 1
+        assert items[0].recipe_ingredient.ingredient_name == "onion"
+        assert items[0].recipe_ingredient.measurement == "lb"
+        assert items[0].recipe_ingredient.quantity == 4.0
 
     def test_alexa_webhook_read_list_intent_reads_existing_items(
         self,

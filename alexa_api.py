@@ -17,8 +17,17 @@ from functools import wraps
 
 from flask import Blueprint, request, jsonify, current_app
 
-from models import db, User, GroceryList, Recipe, RecipeIngredient, GroceryListItem
-from utils import get_est_now, parse_quantity_string, parse_simple_ingredient
+from models import (
+    db,
+    User,
+    GroceryList,
+    RecipeIngredient,
+    GroceryListItem,
+    _CANONICAL_MEASUREMENTS,
+    _normalize_ingredient_name,
+    _normalize_measurement,
+)
+from utils import format_quantity, get_est_now, parse_quantity_string
 from logging_config import logger
 
 
@@ -78,8 +87,11 @@ def verify_alexa_request(f):
 
             # Verify application ID (if configured)
             expected_app_id = current_app.config.get("ALEXA_SKILL_ID")
-            app_id = (
-                alexa_request.get("session", {})
+            app_id = alexa_request.get("session", {}).get("application", {}).get(
+                "applicationId"
+            ) or (
+                alexa_request.get("context", {})
+                .get("System", {})
                 .get("application", {})
                 .get("applicationId")
             )
@@ -256,7 +268,14 @@ def _account_not_found_response():
 def _get_alexa_user(alexa_request):
     """Resolve the linked user from the Alexa request or return an Alexa response."""
 
-    access_token = alexa_request.get("session", {}).get("user", {}).get("accessToken")
+    access_token = alexa_request.get("session", {}).get("user", {}).get(
+        "accessToken"
+    ) or (
+        alexa_request.get("context", {})
+        .get("System", {})
+        .get("user", {})
+        .get("accessToken")
+    )
     if not access_token:
         return None, _link_account_response(
             "Please link your Auto-Cart account in the Alexa app to use this skill."
@@ -269,97 +288,115 @@ def _get_alexa_user(alexa_request):
     return user, None
 
 
-def _build_ingredient_text(
+def _resolved_slot_value(slot: Optional[dict]) -> Optional[str]:
+    """Return a slot's canonical entity value when Alexa matched one, else what was said.
+
+    For the MEASUREMENT type this turns "pounds" or "lbs" into "lb".
+    """
+
+    if not slot:
+        return None
+    authorities = (slot.get("resolutions") or {}).get("resolutionsPerAuthority") or []
+    for authority in authorities:
+        if (authority.get("status") or {}).get("code") == "ER_SUCCESS_MATCH":
+            values = authority.get("values") or []
+            if values:
+                return values[0].get("value", {}).get("name")
+    return slot.get("value")
+
+
+def _parse_spoken_quantity(quantity_raw) -> float:
+    """Turn an AMAZON.NUMBER slot value into a positive quantity (default 1).
+
+    Alexa sends "?" when it heard a number it couldn't resolve.
+    """
+
+    text = str(quantity_raw).strip() if quantity_raw is not None else ""
+    if not text or text == "?":
+        return 1.0
+    quantity = parse_quantity_string(text)
+    if quantity is None or quantity <= 0:
+        return 1.0
+    return quantity
+
+
+def _build_alexa_ingredient(
     item_name: str,
     quantity_raw: Optional[str],
     measurement_slot: Optional[str],
-) -> str:
-    """Build an ingredient string matching the manual ingredient flow."""
+) -> dict:
+    """Build a normalized ingredient from Alexa's slots without calling the AI.
 
-    ingredient_parts = []
-    quantity_text = str(quantity_raw).strip() if quantity_raw is not None else ""
-    measurement_clean = (measurement_slot or "").strip()
+    Alexa has already split "two pounds of onions" into quantity, measurement and
+    item, so a deterministic parse keeps the response well inside Alexa's
+    8-second timeout.
+    """
 
-    if quantity_text:
-        ingredient_parts.append(quantity_text)
-    if measurement_clean and measurement_clean.lower() != "unit":
-        ingredient_parts.append(measurement_clean)
-    ingredient_parts.append(item_name)
-    return " ".join(ingredient_parts)
+    quantity = _parse_spoken_quantity(quantity_raw)
+    measurement_text = (measurement_slot or "").strip()
+    measurement = _normalize_measurement(measurement_text) if measurement_text else "unit"
+    name_text = item_name
+    if measurement not in _CANONICAL_MEASUREMENTS:
+        # e.g. "two bags of onions": keep "bags" in the name, count as units
+        name_text = f"{measurement_text} {item_name}"
+        measurement = "unit"
 
-
-def _parse_alexa_ingredients(ingredient_text: str):
-    """Parse Alexa ingredient text using the shared manual-input flow."""
-
-    parsed_ingredients = Recipe.parse_ingredients(ingredient_text)
-    if parsed_ingredients:
-        return parsed_ingredients
-    return parse_simple_ingredient(ingredient_text)
-
-
-def _as_ingredient_payload(ingredient):
-    """Convert an ingredient-like object to the consolidation payload shape."""
-
+    ingredient_name = _normalize_ingredient_name(name_text)[:40]
     return {
-        "quantity": ingredient.quantity,
-        "measurement": ingredient.measurement,
-        "ingredient_name": ingredient.ingredient_name,
+        "quantity": quantity,
+        "measurement": measurement,
+        "ingredient_name": ingredient_name,
     }
 
 
-def _get_all_ingredients_for_consolidation(
-    grocery_list: GroceryList, parsed_ingredients
-):
-    """Collect existing and new ingredients for consolidation."""
+def _add_ingredient_to_list(grocery_list: GroceryList, user: User, ingredient: dict):
+    """Add an ingredient to the list, summing into a matching unchecked item."""
 
-    all_ingredients = [
-        _as_ingredient_payload(existing_ingredient)
-        for existing_ingredient in grocery_list.recipe_ingredients
-        if existing_ingredient
-    ]
-    all_ingredients.extend(parsed_ingredients)
-    return all_ingredients
-
-
-def _replace_grocery_list_items(
-    grocery_list: GroceryList,
-    user: User,
-    consolidated_ingredients,
-):
-    """Replace list items with newly consolidated ingredients."""
-
-    for item in grocery_list.items:
-        db.session.delete(item)
-    db.session.flush()
-
-    for ingredient_data in consolidated_ingredients:
-        quantity = parse_quantity_string(str(ingredient_data["quantity"]))
-        if quantity is None:
-            logger.warning(
-                "Skipping ingredient with invalid quantity in Alexa flow: %s",
-                ingredient_data["ingredient_name"],
-            )
-            continue
-
+    for list_item in grocery_list.items:
+        existing = list_item.recipe_ingredient
+        if (
+            not list_item.completed
+            and existing is not None
+            and existing.recipe_id is None
+            and _normalize_ingredient_name(existing.ingredient_name)
+            == ingredient["ingredient_name"]
+            and _normalize_measurement(existing.measurement) == ingredient["measurement"]
+        ):
+            existing.quantity = (existing.quantity or 0) + ingredient["quantity"]
+            break
+    else:
         recipe_ingredient = RecipeIngredient(
-            ingredient_name=ingredient_data["ingredient_name"],
-            quantity=quantity,
-            measurement=ingredient_data["measurement"],
+            ingredient_name=ingredient["ingredient_name"],
+            quantity=ingredient["quantity"],
+            measurement=ingredient["measurement"],
         )
         db.session.add(recipe_ingredient)
         db.session.flush()
-
-        grocery_list_item = GroceryListItem(
-            grocery_list_id=grocery_list.id,
-            recipe_ingredient_id=recipe_ingredient.id,
-            added_by_user_id=user.id,
-            completed=False,
+        db.session.add(
+            GroceryListItem(
+                grocery_list_id=grocery_list.id,
+                recipe_ingredient_id=recipe_ingredient.id,
+                added_by_user_id=user.id,
+                completed=False,
+            )
         )
-        db.session.add(grocery_list_item)
 
     grocery_list.last_modified_by_user_id = user.id
     grocery_list.last_modified_at = get_est_now()
     db.session.commit()
+
+
+def _spoken_ingredient(ingredient: dict) -> str:
+    """Phrase an ingredient for Alexa to read back, e.g. "2 lb of onion"."""
+
+    quantity = format_quantity(ingredient["quantity"])
+    measurement = ingredient["measurement"]
+    name = ingredient["ingredient_name"]
+    if measurement != "unit":
+        return f"{quantity} {measurement} of {name}"
+    if quantity != "1":
+        return f"{quantity} {name}"
+    return name
 
 
 def _empty_list_response():
@@ -415,7 +452,7 @@ def _handle_add_item_request(alexa_request):
         item_name = item_name.strip()
 
         quantity_raw = (slots.get("quantity", {}) or {}).get("value")
-        measurement_slot = (slots.get("measurement", {}) or {}).get("value")
+        measurement_slot = _resolved_slot_value(slots.get("measurement"))
 
         if not item_name:
             return _speech_response(
@@ -429,64 +466,29 @@ def _handle_add_item_request(alexa_request):
                 "Failed to determine or create a pantry list for Alexa user %s",
                 user.id,
             )
-            return (
-                _speech_response(
-                    "Sorry, I could not determine which pantry list to use. Please check your Alexa settings in Auto-Cart."
-                ),
-                500,
+            return _speech_response(
+                "Sorry, I could not determine which pantry list to use. Please check your Alexa settings in Auto-Cart."
             )
 
-        ingredient_text = _build_ingredient_text(
-            item_name,
-            quantity_raw,
-            measurement_slot,
-        )
-        parsed_ingredients = _parse_alexa_ingredients(ingredient_text)
-
-        if not parsed_ingredients:
+        ingredient = _build_alexa_ingredient(item_name, quantity_raw, measurement_slot)
+        if not ingredient["ingredient_name"]:
             return _speech_response(
-                "I couldn't understand that ingredient. Please say it like '2 cups of milk' or just 'milk'.",
+                "I didn't catch what item you want to add. Please try again.",
                 should_end_session=False,
             )
 
-        all_ingredients = _get_all_ingredients_for_consolidation(
-            grocery_list,
-            parsed_ingredients,
+        _add_ingredient_to_list(grocery_list, user, ingredient)
+
+        return _speech_response(
+            f"Added {_spoken_ingredient(ingredient)} to your Auto Cart pantry list."
         )
-
-        logger.debug(
-            "All ingredients before consolidation (Alexa): %s", all_ingredients
-        )
-
-        consolidated_ingredients = GroceryList.consolidate_ingredients_with_ai(
-            all_ingredients
-        )
-
-        logger.debug(
-            "Consolidated ingredients for Alexa update: %s", consolidated_ingredients
-        )
-
-        _replace_grocery_list_items(
-            grocery_list,
-            user,
-            consolidated_ingredients,
-        )
-
-        if len(parsed_ingredients) == 1:
-            spoken_name = parsed_ingredients[0].get("ingredient_name") or item_name
-            response_text = f"I've added {spoken_name} to your Auto-Cart pantry list."
-        else:
-            response_text = "I've updated your Auto-Cart pantry list."
-
-        return _speech_response(response_text)
 
     except Exception as e:  # pragma: no cover - defensive
+        # Alexa treats any non-200 as a broken skill, so answer with speech instead
+        db.session.rollback()
         logger.error("Error adding item via Alexa: %s", e, exc_info=True)
-        return (
-            _speech_response(
-                "Sorry, I had trouble adding that item. Please try again."
-            ),
-            500,
+        return _speech_response(
+            "Sorry, I had trouble adding that item. Please try again."
         )
 
 
@@ -531,11 +533,8 @@ def _handle_read_list_request(alexa_request):
 
     except Exception as e:  # pragma: no cover - defensive
         logger.error("Error reading list via Alexa: %s", e, exc_info=True)
-        return (
-            _speech_response(
-                "Sorry, I had trouble reading your list. Please try again."
-            ),
-            500,
+        return _speech_response(
+            "Sorry, I had trouble reading your list. Please try again."
         )
 
 
