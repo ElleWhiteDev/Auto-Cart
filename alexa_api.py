@@ -35,7 +35,7 @@ alexa_bp = Blueprint("alexa", __name__, url_prefix="/api/alexa")
 
 ALEXA_EMPTY_LIST_TEXT = (
     "Your pantry list is empty. You can add items by saying, "
-    "Alexa, ask Auto-Cart to add milk."
+    "Alexa, ask auto pantry to add milk."
 )
 ALEXA_ADD_ITEM_REPROMPT = "Try saying add bananas."
 ALEXA_WELCOME_TEXT = (

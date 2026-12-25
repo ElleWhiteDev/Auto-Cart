@@ -1,7 +1,7 @@
 {
   "interactionModel": {
     "languageModel": {
-      "invocationName": "auto cart",
+      "invocationName": "auto pantry",
       "intents": [
         {
           "name": "AddItemIntent",

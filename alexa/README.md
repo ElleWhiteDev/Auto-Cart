@@ -17,7 +17,8 @@ Production host: `autocart.online`.
 2. Replace everything with the contents of [interaction_model.json](interaction_model.json).
 3. Choose **Save**, then **Build skill**.
 
-The invocation name is `auto cart`.
+The invocation name is `auto pantry`.
+Don't change it to anything containing "cart": Alexa sends any phrase with "cart" to the Amazon shopping cart before it checks skills.
 
 ## 3. Endpoint
 
@@ -54,19 +55,18 @@ If you don't pick one, Alexa uses your most recently changed planning list, and 
 
 Go to **Test** in the developer console, set testing to **Development**, then type or say:
 
-- `ask auto cart to add two pounds of onions`
-- `ask auto cart what's on my list`
+- `ask auto pantry to add two pounds of onions`
+- `ask auto pantry what's on my list`
 
 On an Echo signed in to the same Amazon account:
 
-- "Alexa, add two pounds of onions to Auto Cart"
-- "Alexa, ask Auto Cart to add two pounds of onions" (the most reliable phrasing)
-- "Alexa, tell Auto Cart we need milk"
-- "Alexa, open Auto Cart" (then "add bananas")
+- "Alexa, ask auto pantry to add two pounds of onions" (the most reliable phrasing)
+- "Alexa, tell auto pantry we need milk"
+- "Alexa, open auto pantry" (then "add bananas")
+- "Alexa, add two pounds of onions to auto pantry" (may work; Alexa can route "add X to Y" to its own lists instead)
 
-A phrase like "add X to Auto Cart" overlaps with Alexa's built-in shopping list commands.
-If Alexa answers with "I added onions to your Auto Cart list", it routed the phrase to its own lists instead of the skill.
-If that happens, delete any Alexa list named "Auto Cart" in the Alexa app and use the "ask Auto Cart to ..." form.
+If Alexa answers with "I added onions to your auto pantry list", it routed the phrase to its own lists instead of the skill.
+If that happens, delete any Alexa list with that name in the Alexa app and use the "ask auto pantry to ..." form.
 
 ## How adds work
 
