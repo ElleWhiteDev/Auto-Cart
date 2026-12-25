@@ -1,146 +1,166 @@
-{% extends 'base.html' %} {% block content %}
-<div class="container mt-4">
-	<h1 class="text-center">{{ g.user.username }}'s Profile</h1>
-	<div class="row justify-content-center">
-		<div class="col-md-4 mt-3">
-			{% if g.user.is_admin %}
-			<div class="alert alert-dark mb-3" role="alert">
-				<i class="fas fa-shield-alt"></i> <strong>Admin Account</strong>
-				<a href="{{ url_for('admin.admin_dashboard') }}" class="btn btn-dark btn-sm float-end">
-					<i class="fas fa-cog"></i> Admin Panel
-				</a>
-			</div>
-			{% endif %}
+{% extends 'base.html' %}
+{% block title %}Profile - Auto Cart{% endblock %}
+{% block content %}
+<div class="page-header">
+	<div>
+		<h1>Profile</h1>
+		<p>Account details, preferences, and your household's recipes.</p>
+	</div>
+	{% if g.user.is_admin %}
+	<div class="page-header-actions">
+		<a href="{{ url_for('admin.admin_dashboard') }}" class="btn btn-dark btn-sm">
+			<i class="fas fa-shield-alt"></i> Admin panel
+		</a>
+	</div>
+	{% endif %}
+</div>
 
-			<div class="profile-actions">
-				<a href="{{url_for('auth.update_username')}}" class="btn btn-primary">
-					<i class="fas fa-user mr-2"></i>Change Username
-				</a>
-				<a href="{{url_for('auth.update_email')}}" class="btn btn-primary">
-					<i class="fas fa-envelope mr-2"></i>Change Email
-				</a>
-				<a href="{{url_for('auth.update_password')}}" class="btn btn-primary">
-					<i class="fas fa-lock mr-2"></i>Change Password
-				</a>
-				<a href="#delete-modal" class="btn btn-danger">
-					<i class="fas fa-trash mr-2"></i>Delete Account
-				</a>
-			</div>
-				<div class="card mt-4">
-					<div class="card-header">
-						<i class="fas fa-microphone mr-2"></i>Alexa Settings
+<div class="profile-layout">
+	<div class="stack">
+		<div class="card">
+			<div class="card-body">
+				<div class="profile-identity">
+					<span class="profile-avatar">{{ g.user.username[:1] }}</span>
+					<div>
+						<h2>{{ g.user.username }}</h2>
+						<p>{{ g.user.email }}</p>
 					</div>
-					<div class="card-body">
-                        <div class="alert alert-warning" role="alert">
-                            <strong>Under Construction:</strong> Alexa connection is not working yet.
-                        </div>
-						<form method="POST" action="{{ url_for('auth.profile') }}">
-							{{ alexa_form.hidden_tag() }}
-							<div class="mb-3">
-								{{ alexa_form.alexa_access_token.label(class="form-label") }}
-								{{ alexa_form.alexa_access_token(class="form-control", placeholder="Paste your Alexa access token or leave blank") }}
-								<small class="form-text text-muted">Used to link your Alexa skill to this Auto-Cart account.</small>
-							</div>
-							<div class="mb-3">
-								{{ alexa_form.default_grocery_list_id.label(class="form-label") }}
-								{{ alexa_form.default_grocery_list_id(class="form-select") }}
-								<small class="form-text text-muted">Alexa will add items to this list by default. If you choose "No default", the most recent planning list will be used.</small>
-							</div>
-							<button type="submit" class="btn btn-primary">Save Alexa Settings</button>
-						</form>
-					</div>
-				</div>
-			<div class="card mt-4">
-				<div class="card-header">
-					<i class="fas fa-home mr-2"></i>Default Landing Page
-				</div>
-				<div class="card-body">
-					<p class="text-muted small mb-3">Choose which page to open after login or when visiting the app.</p>
-					<div class="mb-3">
-						<select id="defaultLandingPage" class="form-select">
-							<option value="home">Home (Pantry & Lists)</option>
-							<option value="meal_plan">Meal Planner</option>
-						</select>
-					</div>
-					<button type="button" class="btn btn-primary btn-sm" onclick="saveLandingPage()">Save Preference</button>
-					<span id="landingPageSaved" class="text-success ms-2 small" style="display:none;">Saved!</span>
 				</div>
 			</div>
-			<div class="card mt-4">
-				<div class="card-header">
-					<i class="fas fa-book-open mr-2"></i>Household Recipe Box
-					{% if g.household %}
-					<small class="text-muted">({{ g.household.name }})</small>
-					{% endif %}
+			<nav class="settings-list" aria-label="Account settings">
+				<a href="{{url_for('auth.update_username')}}" class="settings-link">
+					<i class="fas fa-user"></i>Change username<i class="fas fa-chevron-right"></i>
+				</a>
+				<a href="{{url_for('auth.update_email')}}" class="settings-link">
+					<i class="fas fa-envelope"></i>Change email<i class="fas fa-chevron-right"></i>
+				</a>
+				<a href="{{url_for('auth.update_password')}}" class="settings-link">
+					<i class="fas fa-lock"></i>Change password<i class="fas fa-chevron-right"></i>
+				</a>
+				<a href="#delete-modal" class="settings-link is-danger">
+					<i class="fas fa-trash"></i>Delete account<i class="fas fa-chevron-right"></i>
+				</a>
+			</nav>
+		</div>
+
+		<div class="card">
+			<div class="card-header">
+				<i class="fas fa-house"></i>Default landing page
+			</div>
+			<div class="card-body">
+				<p class="text-sm">Choose which page opens after you log in.</p>
+				<div class="input-row">
+					<select id="defaultLandingPage" class="form-select" aria-label="Default landing page">
+						<option value="home">Recipes &amp; Pantry</option>
+						<option value="meal_plan">Meal Plan</option>
+					</select>
+					<button type="button" class="btn btn-primary" onclick="saveLandingPage()">Save</button>
 				</div>
-				{% if g.household and g.household.recipes %}
-				{% set tag_ns = namespace(names=[]) %}
-				{% for recipe in g.household.recipes %}
-					{% for tag in recipe.tags %}
-						{% if tag.name not in tag_ns.names %}
-							{% set tag_ns.names = tag_ns.names + [tag.name] %}
-						{% endif %}
-					{% endfor %}
-				{% endfor %}
-				{% if tag_ns.names %}
-				<div class="recipe-box-filters tag-filter-bar" id="recipe-box-filters">
-					<button type="button" class="tag-filter-btn active" data-tag="all" aria-pressed="true">All</button>
-					{% for name in tag_ns.names|sort %}
-					<button type="button" class="tag-filter-btn" data-tag="{{ name }}" aria-pressed="false">{{ name }}</button>
-					{% endfor %}
-				</div>
-				{% endif %}
-				{% endif %}
-				<div class="card-body scrollable-list">
-					{% if g.household %}
-						{% if g.household.recipes %}
-						<ul class="recipe-box-list">
-							{% for recipe in g.household.recipes|sort(attribute='name') %}
-							<li class="recipe-box-item" data-tags="{{ recipe.tags|map(attribute='name')|join('\n') }}">
-								<a href="{{url_for('recipes.view_recipe', recipe_id=recipe.id)}}" class="recipe-box-link">
-									<div class="recipe-box-item-top">
-										<span class="recipe-box-name">{{recipe.name}}</span>
-										<small class="text-muted">by {{ recipe.user.username }}</small>
-									</div>
-									{% if recipe.tags %}
-									<div class="recipe-box-tags">
-										{% for tag in recipe.tags %}
-										<span class="recipe-tag-badge">{{ tag.name }}</span>
-										{% endfor %}
-									</div>
-									{% endif %}
-								</a>
-							</li>
-							{% endfor %}
-						</ul>
-						{% else %}
-						<div class="recipe-box-empty">
-							<i class="fas fa-utensils mb-2"></i>
-							<p>No recipes yet. Add your first recipe!</p>
-						</div>
-						{% endif %}
-					{% else %}
-						<div class="recipe-box-empty">
-							<p>Join or create a household to see recipes</p>
-						</div>
-					{% endif %}
-				</div>
+				<span id="landingPageSaved" class="text-success small" style="display:none;"><i class="fas fa-check"></i> Saved</span>
+			</div>
+		</div>
+
+		<div class="card">
+			<div class="card-header">
+				<i class="fas fa-microphone"></i>Alexa settings
+				<span class="badge badge-warning" style="margin-left:auto;">Coming soon</span>
+			</div>
+			<div class="card-body">
+				<p class="text-sm">The Alexa connection isn't working yet. Settings saved here will be used once it is.</p>
+				<form method="POST" action="{{ url_for('auth.profile') }}">
+					{{ alexa_form.hidden_tag() }}
+					<div class="form-group">
+						{{ alexa_form.alexa_access_token.label(class="form-label") }}
+						{{ alexa_form.alexa_access_token(class="form-control", placeholder="Paste your Alexa access token or leave blank") }}
+						<small class="form-text">Links your Alexa skill to this Auto Cart account.</small>
+					</div>
+					<div class="form-group">
+						{{ alexa_form.default_grocery_list_id.label(class="form-label") }}
+						{{ alexa_form.default_grocery_list_id(class="form-select") }}
+						<small class="form-text">Alexa adds items here. With "No default", the most recent planning list is used.</small>
+					</div>
+					<button type="submit" class="btn btn-outline">Save Alexa settings</button>
+				</form>
 			</div>
 		</div>
 	</div>
-</div>
-<!-- Modal -->
-<div class="modal-container" id="delete-modal">
-	<div class="my-modal">
-		<div class="details">
-			<h1 class="title">Delete Account</h1>
-			<p class="description">Are you sure you want to delete your account?</p>
+
+	<div class="card">
+		<div class="card-header">
+			<i class="fas fa-book-open"></i>Household recipe box
+			{% if g.household %}
+			<span class="panel-count">{{ g.household.name }}</span>
+			{% endif %}
 		</div>
-		<div class="modal-actions">
-			<form method="POST" action="{{ url_for('auth.delete_account') }}">
-				<button type="submit" class="btn btn-danger">Delete Account</button>
+		{% if g.household and g.household.recipes %}
+		{% set tag_ns = namespace(names=[]) %}
+		{% for recipe in g.household.recipes %}
+			{% for tag in recipe.tags %}
+				{% if tag.name not in tag_ns.names %}
+					{% set tag_ns.names = tag_ns.names + [tag.name] %}
+				{% endif %}
+			{% endfor %}
+		{% endfor %}
+		{% if tag_ns.names %}
+		<div class="recipe-box-filters tag-filter-bar" id="recipe-box-filters">
+			<button type="button" class="tag-filter-btn active" data-tag="all" aria-pressed="true">All</button>
+			{% for name in tag_ns.names|sort %}
+			<button type="button" class="tag-filter-btn" data-tag="{{ name }}" aria-pressed="false">{{ name }}</button>
+			{% endfor %}
+		</div>
+		{% endif %}
+		{% endif %}
+		<div class="card-body scrollable-list">
+			{% if g.household %}
+				{% if g.household.recipes %}
+				<ul class="recipe-box-list">
+					{% for recipe in g.household.recipes|sort(attribute='name') %}
+					<li class="recipe-box-item" data-tags="{{ recipe.tags|map(attribute='name')|join('\n') }}">
+						<a href="{{url_for('recipes.view_recipe', recipe_id=recipe.id)}}" class="recipe-box-link">
+							<div class="recipe-box-item-top">
+								<span class="recipe-box-name">{{recipe.name}}</span>
+								<small class="text-muted">by {{ recipe.user.username }}</small>
+							</div>
+							{% if recipe.tags %}
+							<div class="recipe-box-tags">
+								{% for tag in recipe.tags %}
+								<span class="recipe-tag-badge">{{ tag.name }}</span>
+								{% endfor %}
+							</div>
+							{% endif %}
+						</a>
+					</li>
+					{% endfor %}
+				</ul>
+				{% else %}
+				<div class="empty-state">
+					<i class="fas fa-utensils"></i>
+					<p>No recipes yet. Add your first recipe!</p>
+				</div>
+				{% endif %}
+			{% else %}
+				<div class="empty-state">
+					<i class="fas fa-home"></i>
+					<p>Join or create a household to see recipes.</p>
+				</div>
+			{% endif %}
+		</div>
+	</div>
+</div>
+
+<!-- Delete account modal -->
+<div class="modal-container" id="delete-modal">
+	<div class="my-modal" style="max-width: 440px;">
+		<div class="modal-header">
+			<a href="#modal-closed" class="close-modal" aria-label="Close">&times;</a>
+			<h2 class="modal-title"><i class="fas fa-triangle-exclamation text-warning"></i>Delete account?</h2>
+			<p class="modal-description">This permanently deletes your account. It can't be undone.</p>
+		</div>
+		<div class="modal-body">
+			<form method="POST" action="{{ url_for('auth.delete_account') }}" class="modal-actions" style="margin-top:0;border-top:0;padding-top:0;">
+				<a href="#modal-closed" class="btn btn-outline">Cancel</a>
+				<button type="submit" class="btn btn-danger">Delete account</button>
 			</form>
-			<a href="#modal-closed" class="btn btn-outline-secondary">Cancel</a>
 		</div>
 	</div>
 </div>

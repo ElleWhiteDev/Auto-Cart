@@ -3,10 +3,10 @@
 {% block title %}{{ household.name }} - Settings{% endblock %}
 
 {% block content %}
-<div class="row">
-	<div class="col-12">
-		<h1><i class="fas fa-cog"></i> Household Settings</h1>
-		<p class="text-muted">Manage your households, members, and integrations</p>
+<div class="page-header">
+	<div>
+		<h1>Household Settings</h1>
+		<p>Manage your households, members, notifications, and Kroger connection.</p>
 	</div>
 </div>
 
@@ -26,11 +26,11 @@
 					You are currently a member of 1 household. Create additional households to organize different groups (family, roommates, etc.).
 					{% endif %}
 				</p>
-				<div class="list-group mb-3">
+				<div class="list-group mb-4">
 					{% for hh in user_households %}
 					{% set hh_membership = g.user.household_memberships|selectattr('household_id', 'equalto', hh.id)|first %}
 					<div class="list-group-item {% if hh.id == household.id %}active{% endif %}">
-						<div class="d-flex justify-content-between align-items-center mb-2">
+						<div class="household-row-head">
 							<div>
 								<strong>
 									<i class="fas fa-home"></i> {{ hh.name }}
@@ -55,11 +55,10 @@
 							{% endif %}
 						</div>
 						{% if hh_membership %}
-						<div class="d-flex justify-content-between align-items-center pt-2" style="border-top: 1px solid rgba(0,0,0,0.1);">
+						<div class="pref-row">
 							<div>
-								<small><i class="fas fa-envelope"></i> <strong>Meal Plan Emails</strong></small>
-								<br>
-								<small class="text-muted">Daily summaries of meal plan changes</small>
+								<div class="pref-row-title"><i class="fas fa-envelope"></i>Meal Plan Emails</div>
+								<div class="pref-row-desc">Daily summaries of meal plan changes</div>
 							</div>
 							<div class="form-check form-switch">
 								<input
@@ -68,15 +67,13 @@
 									id="email-toggle-{{ hh_membership.id }}"
 									{% if hh_membership.receive_meal_plan_emails %}checked{% endif %}
 									onchange="toggleMealPlanEmails({{ hh_membership.id }}, this.checked)"
-									style="cursor: pointer;"
 								>
 							</div>
 						</div>
-						<div class="d-flex justify-content-between align-items-center pt-2" style="border-top: 1px solid rgba(0,0,0,0.1);">
+						<div class="pref-row">
 							<div>
-								<small><i class="fas fa-utensils"></i> <strong>Chef Assignment Emails</strong></small>
-								<br>
-								<small class="text-muted">Notifications when you're assigned to cook</small>
+								<div class="pref-row-title"><i class="fas fa-utensils"></i>Chef Assignment Emails</div>
+								<div class="pref-row-desc">Notifications when you're assigned to cook</div>
 							</div>
 							<div class="form-check form-switch">
 								<input
@@ -85,15 +82,13 @@
 									id="chef-email-toggle-{{ hh_membership.id }}"
 									{% if hh_membership.receive_chef_assignment_emails %}checked{% endif %}
 									onchange="toggleChefAssignmentEmails({{ hh_membership.id }}, this.checked)"
-									style="cursor: pointer;"
 								>
 							</div>
 						</div>
-						<div class="d-flex justify-content-between align-items-center pt-2" style="border-top: 1px solid rgba(0,0,0,0.1);">
+						<div class="pref-row">
 							<div>
-								<small><i class="fas fa-calendar-week"></i> <strong>Weekly Planning Reminder</strong></small>
-								<br>
-								<small class="text-muted">Sunday 7pm ET reminder to plan the week's meals</small>
+								<div class="pref-row-title"><i class="fas fa-calendar-week"></i>Weekly Planning Reminder</div>
+								<div class="pref-row-desc">Sunday 7pm ET reminder to plan the week's meals</div>
 							</div>
 							<div class="form-check form-switch">
 								<input
@@ -102,7 +97,6 @@
 									id="weekly-reminder-toggle-{{ hh_membership.id }}"
 									{% if hh_membership.receive_weekly_reminder_emails %}checked{% endif %}
 									onchange="toggleWeeklyReminderEmails({{ hh_membership.id }}, this.checked)"
-									style="cursor: pointer;"
 								>
 							</div>
 						</div>
@@ -118,7 +112,7 @@
 
 				<!-- Always show Create New Household button -->
 				<div>
-					<a href="{{ url_for('main.create_household') }}" class="btn btn-success">
+					<a href="{{ url_for('main.create_household') }}" class="btn btn-outline">
 						<i class="fas fa-plus"></i> Create New Household
 					</a>
 				</div>
@@ -137,21 +131,12 @@
 			<div class="card-body">
 				<div class="row">
 					<div class="col-md-6">
-						<p class="mb-2">
-							<strong>Household Name:</strong> {{ household.name }}
-						</p>
-						<p class="mb-2">
-							<strong>Created:</strong> {{ household.created_at.strftime('%B %d, %Y') if household.created_at else 'N/A' }}
-						</p>
-						<p class="mb-2">
-							<strong>Members:</strong> {{ members|length }}
-						</p>
-						<p class="mb-0">
-							<strong>Your Role:</strong>
-							<span class="badge badge-{% if is_owner %}primary{% else %}secondary{% endif %}">
-								{{ 'Owner' if is_owner else 'Member' }}
-							</span>
-						</p>
+						<dl class="kv-list mb-4">
+							<dt>Name</dt><dd>{{ household.name }}</dd>
+							<dt>Created</dt><dd>{{ household.created_at.strftime('%B %d, %Y') if household.created_at else 'N/A' }}</dd>
+							<dt>Members</dt><dd>{{ members|length }}</dd>
+							<dt>Your role</dt><dd><span class="badge badge-{% if is_owner %}primary{% else %}secondary{% endif %}">{{ 'Owner' if is_owner else 'Member' }}</span></dd>
+						</dl>
 					</div>
 					{% if is_owner %}
 					<div class="col-md-6">
@@ -168,10 +153,10 @@
 								/>
 							</div>
 							<div class="d-flex gap-2">
-								<button type="submit" class="btn btn-primary flex-fill" id="edit-name-btn">
+<button type="submit" class="btn btn-primary flex-fill" id="edit-name-btn">
 									<i class="fas fa-save"></i> Save
 								</button>
-								<button type="button" class="btn btn-danger flex-fill" id="delete-household-trigger-btn" onclick="confirmDeleteHousehold()">
+<button type="button" class="btn btn-outline-danger flex-fill" id="delete-household-trigger-btn" onclick="confirmDeleteHousehold()">
 									<i class="fas fa-trash-alt"></i> Delete Household
 								</button>
 							</div>
@@ -198,8 +183,8 @@
 				<h3 class="h5 mb-0"><i class="fas fa-users"></i> House Members</h3>
 			</div>
 			<div class="card-body">
-				<div class="table-responsive">
-					<table class="table table-hover">
+<div class="table-responsive table-bleed">
+					<table class="table table-hover table-stack">
 						<thead>
 							<tr>
 								<th>Username</th>
@@ -207,26 +192,26 @@
 								<th>Role</th>
 								<th>Last Login</th>
 								{% if is_owner %}
-								<th style="width: 60px;">Action</th>
+<th style="width: 60px;"><span class="visually-hidden">Actions</span></th>
 								{% endif %}
 							</tr>
 						</thead>
 						<tbody>
 							{% for member in members %}
 							<tr>
-								<td>
-									<i class="fas fa-user"></i> {{ member.user.username }}
+								<td data-label="Username">
+									<span class="member-cell"><span class="member-avatar">{{ member.user.username[:1] }}</span>{{ member.user.username }}
 									{% if member.user.id == g.user.id %}
-									<span class="badge badge-secondary ml-1">You</span>
-									{% endif %}
+<span class="badge badge-secondary">You</span>
+									{% endif %}</span>
 								</td>
-								<td>{{ member.user.email }}</td>
-								<td>
+								<td data-label="Email">{{ member.user.email }}</td>
+								<td data-label="Role">
 									<span class="badge badge-{% if member.is_owner() %}primary{% else %}secondary{% endif %}">
 										{{ 'Owner' if member.is_owner() else 'Member' }}
 									</span>
 								</td>
-								<td>
+								<td data-label="Last login">
 									{% if member.user.last_activity %}
 									{{ member.user.last_activity.strftime('%b %d, %Y %I:%M %p') }}
 									{% else %}
@@ -234,10 +219,10 @@
 									{% endif %}
 								</td>
 								{% if is_owner %}
-								<td>
+								<td data-label="" class="td-actions">
 									{% if member.user.id != g.user.id %}
 									<form method="POST" action="{{ url_for('main.remove_household_member', user_id=member.user.id) }}" style="display: inline;">
-										<button type="submit" class="btn btn-danger btn-sm" style="padding: 0.1rem 0.3rem; font-size: 0.65rem;" onclick="return confirm('Remove {{ member.user.username }} from household?')" title="Remove">
+<button type="submit" class="btn btn-outline-danger btn-sm btn-icon" onclick="return confirm('Remove {{ member.user.username }} from household?')" title="Remove {{ member.user.username }}" aria-label="Remove {{ member.user.username }}">
 											<i class="fas fa-times"></i>
 										</button>
 									</form>
@@ -251,7 +236,7 @@
 				</div>
 
 				{% if is_owner %}
-				<div class="mt-4 pt-3" style="border-top: 1px solid var(--gray-100);">
+<div class="mt-4 pt-4 border-top">
 					<h4 class="h6 mb-3"><i class="fas fa-user-plus"></i> Invite Member</h4>
 					<form method="POST" action="{{ url_for('main.invite_household_member') }}" class="d-flex gap-2" id="invite-form">
 						<input
@@ -286,14 +271,14 @@
 				{% if kroger_user %}
 				<div class="alert alert-success">
 					<i class="fas fa-check-circle"></i>
-					<strong>Connected</strong><br>
-					Using <strong>{{ kroger_user.username }}</strong>'s Kroger account for household shopping.
+					<div><strong>Connected</strong><br>
+					Using <strong>{{ kroger_user.username }}</strong>'s Kroger account for household shopping.</div>
 				</div>
 				{% else %}
 				<div class="alert alert-warning">
 					<i class="fas fa-exclamation-triangle"></i>
-					<strong>Not Connected</strong><br>
-					No Kroger account is set for this household.
+					<div><strong>Not connected</strong><br>
+					No Kroger account is set for this household.</div>
 				</div>
 				{% endif %}
 
@@ -306,7 +291,7 @@
 					{% for member in members %}
 					{% if member.user.oauth_token %}
 					<form method="POST" action="{{ url_for('main.set_kroger_user', user_id=member.user.id) }}" class="mb-2">
-						<button type="submit" class="btn btn-sm {% if kroger_user and kroger_user.id == member.user.id %}btn-success{% else %}btn-outline-primary{% endif %} w-100">
+						<button type="submit" class="btn btn-sm {% if kroger_user and kroger_user.id == member.user.id %}btn-primary{% else %}btn-outline{% endif %} w-100">
 							{% if kroger_user and kroger_user.id == member.user.id %}
 							<i class="fas fa-check"></i>
 							{% endif %}
@@ -330,8 +315,8 @@
 
 <div class="row mt-4">
 	<div class="col-12">
-		<a href="{{ url_for('main.homepage') }}" class="btn btn-secondary">
-			<i class="fas fa-arrow-left"></i> Back to Recipes
+		<a href="{{ url_for('main.homepage') }}" class="btn btn-ghost">
+			<i class="fas fa-arrow-left"></i> Back to recipes
 		</a>
 	</div>
 </div>

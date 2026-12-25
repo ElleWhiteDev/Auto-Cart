@@ -1,95 +1,104 @@
-{% extends 'base.html' %} {% block body_class %}Edit Recipe{% endblock %} {%
-block content %}
+{% extends 'base.html' %}
+{% block title %}Edit {{ recipe.name }} - Auto Cart{% endblock %}
+{% block body_class %}Edit Recipe{% endblock %}
+{% block content %}
 
-<h1 class="display-3">Edit Recipe</h1>
-<p class="lead">Make changes to the saved recipes in your box</p>
+<div class="page-header">
+	<div>
+		<div class="page-eyebrow"><a href="{{ url_for('main.homepage', direct=1) }}"><i class="fas fa-arrow-left"></i> Recipe box</a></div>
+		<h1>{{ recipe.name }}</h1>
+		<p>Edit the details saved in your household's recipe box.</p>
+	</div>
+	{% if recipe.url %}
+	<div class="page-header-actions">
+		<a href="{{ recipe.url }}" target="_blank" rel="noopener" class="btn btn-outline btn-sm">
+			<i class="fas fa-arrow-up-right-from-square"></i> View source
+		</a>
+	</div>
+	{% endif %}
+</div>
 
-<div>
-	<form method="POST" class="col-md-4 mt-4" id="update-recipe-form">
-		{{ form.hidden_tag() }}
+<div class="recipe-edit-layout">
+	<div class="card">
+		<div class="card-header"><i class="fas fa-pen"></i>Recipe details</div>
+		<div class="card-body">
+			<form method="POST" id="update-recipe-form">
+				{{ form.hidden_tag() }}
 
-		<!-- Recipe Name -->
-		<p>
-			{{ form.name.label }}
-			{{ form.name(class_="form-control custom-form-control") }}
-			{% for error in form.name.errors %}
-			<span class="form-text text-danger"> {{ error }} </span>
-			{% endfor %}
-		</p>
+				<!-- Recipe Name -->
+				<p>
+					{{ form.name.label }}
+					{{ form.name(class_="form-control") }}
+					{% for error in form.name.errors %}
+					<span class="form-text text-danger"> {{ error }} </span>
+					{% endfor %}
+				</p>
 
-		<!-- URL -->
-		<p>
-			{{ form.url.label }}
-			{{ form.url(class_="form-control custom-form-control") }}
-			{% for error in form.url.errors %}
-			<span class="form-text text-danger"> {{ error }} </span>
-			{% endfor %}
-			<button type="button" class="btn btn-outline-primary btn-sm mt-2" id="check-recipe-btn"
-					data-check-url="{{ url_for('recipes.check_recipe', recipe_id=recipe.id) }}">
-				<i class="fas fa-sync-alt mr-1"></i>Check Recipe
-			</button>
-			<small class="form-text text-muted">Re-reads the source page and shows anything that differs from what's saved.</small>
-		</p>
+				<!-- URL -->
+				<p>
+					{{ form.url.label }}
+					{{ form.url(class_="form-control") }}
+					{% for error in form.url.errors %}
+					<span class="form-text text-danger"> {{ error }} </span>
+					{% endfor %}
+					<button type="button" class="btn btn-secondary btn-sm" id="check-recipe-btn"
+							data-check-url="{{ url_for('recipes.check_recipe', recipe_id=recipe.id) }}">
+						<i class="fas fa-sync-alt"></i>Check against source
+					</button>
+					<small class="form-text">Re-reads the source page and shows anything that differs from what's saved.</small>
+				</p>
 
-		<div id="check-recipe-results" class="d-none mb-3"></div>
+				<div id="check-recipe-results" class="d-none mb-4"></div>
 
-		<!-- Ingredients -->
-		<p>
-			{{ form.ingredients_text.label }}
-			{{ form.ingredients_text(class_="form-control custom-form-control", rows="12") }}
-			{% for error in form.ingredients_text.errors %}
-			<span class="form-text text-danger"> {{ error }} </span>
-			{% endfor %}
-		</p>
+				<!-- Ingredients -->
+				<p>
+					{{ form.ingredients_text.label }}
+					{{ form.ingredients_text(class_="form-control", rows="12") }}
+					{% for error in form.ingredients_text.errors %}
+					<span class="form-text text-danger"> {{ error }} </span>
+					{% endfor %}
+				</p>
 
-		<!-- Notes -->
-		<p>
-			{{ form.notes.label }}
-			{{ form.notes(class_="form-control custom-form-control", rows="8") }}
-			{% for error in form.notes.errors %}
-			<span class="form-text text-danger"> {{ error }} </span>
-			{% endfor %}
-		</p>
+				<!-- Notes -->
+				<p>
+					{{ form.notes.label }}
+					{{ form.notes(class_="form-control", rows="8") }}
+					{% for error in form.notes.errors %}
+					<span class="form-text text-danger"> {{ error }} </span>
+					{% endfor %}
+				</p>
 
-		<div class="recipe-actions">
-			<button class="btn btn-primary" type="submit" id="update-recipe-btn">Update</button>
+				<div class="recipe-actions">
+					<button class="btn btn-primary" type="submit" id="update-recipe-btn">Save changes</button>
+				</div>
+			</form>
 		</div>
-	</form>
-
-	<!-- Tags -->
-	<div class="mt-4 col-md-4 mx-auto">
-		<h5><i class="fas fa-tags mr-2"></i>Tags</h5>
-		<p class="text-muted small">Comma-separated tags (e.g. quick, vegetarian, weeknight)</p>
-		<form method="POST" action="{{ url_for('recipes.set_recipe_tags', recipe_id=recipe.id) }}" class="d-flex gap-2">
-			<input type="text" name="tags" class="form-control"
-				   value="{{ current_tag_names }}"
-				   placeholder="quick, vegetarian, weeknight...">
-			<button type="submit" class="btn btn-primary">Save</button>
-		</form>
 	</div>
 
-	<!-- Separate delete form -->
-	<form method="POST" action="{{ url_for('recipes.delete_recipe', recipe_id=recipe.id) }}">
-		<div class="recipe-actions">
-			<button type="submit" class="btn btn-danger">Delete Recipe</button>
+	<div class="stack">
+		<!-- Tags -->
+		<div class="card">
+			<div class="card-header"><i class="fas fa-tags"></i>Tags</div>
+			<div class="card-body">
+				<p class="text-sm">Comma-separated, e.g. quick, vegetarian, weeknight.</p>
+				<form method="POST" action="{{ url_for('recipes.set_recipe_tags', recipe_id=recipe.id) }}" class="input-row">
+					<input type="text" name="tags" class="form-control"
+						   value="{{ current_tag_names }}"
+						   placeholder="quick, vegetarian, weeknight..." aria-label="Tags">
+					<button type="submit" class="btn btn-outline">Save</button>
+				</form>
+			</div>
 		</div>
-	</form>
 
-	<!-- Export to other households -->
-	{% if other_households %}
-	<div class="col-md-8 col-lg-6 mx-auto mt-5">
-		<div class="card shadow-sm">
-			<div class="card-body text-center">
-				<h3 class="h5 mb-2">
-					<i class="fas fa-share-alt mr-2"></i>Export to Other Households
-				</h3>
-				<p class="text-muted small mb-4">
-					Copy this recipe to your other households
-				</p>
+		<!-- Export to other households -->
+		{% if other_households %}
+		<div class="card">
+			<div class="card-header"><i class="fas fa-share-nodes"></i>Copy to another household</div>
+			<div class="card-body">
 				<form method="POST" action="{{ url_for('recipes.export_recipe', recipe_id=recipe.id) }}" id="export-recipe-form">
-					<div class="mb-4">
+					<div class="check-list mb-4">
 						{% for household in other_households %}
-						<div class="custom-checkbox-wrapper mb-3">
+						<div class="custom-checkbox-wrapper">
 							<input
 								type="checkbox"
 								name="household_ids"
@@ -101,104 +110,35 @@ block content %}
 								<span class="checkbox-box">
 									<i class="fas fa-check checkbox-icon"></i>
 								</span>
-								<span class="checkbox-text">
-									<i class="fas fa-home mr-2"></i>{{ household.name }}
-								</span>
+								<span class="checkbox-text">{{ household.name }}</span>
 							</label>
 						</div>
 						{% endfor %}
 					</div>
-					<div class="recipe-actions">
-						<button type="submit" class="btn btn-primary" id="export-recipe-btn">
-							<i class="fas fa-share-alt mr-2"></i>Export Recipe
-						</button>
-					</div>
+					<button type="submit" class="btn btn-outline w-100" id="export-recipe-btn">
+						<i class="fas fa-share-nodes"></i>Copy recipe
+					</button>
+				</form>
+			</div>
+		</div>
+		{% endif %}
+
+		<!-- Danger zone -->
+		<div class="card danger-zone">
+			<div class="card-header"><i class="fas fa-trash"></i>Delete recipe</div>
+			<div class="card-body">
+				<p class="text-sm">Removes this recipe from your household's recipe box.</p>
+				<form method="POST" action="{{ url_for('recipes.delete_recipe', recipe_id=recipe.id) }}" onsubmit="return confirm('Delete this recipe?');">
+					<button type="submit" class="btn btn-outline-danger w-100">Delete recipe</button>
 				</form>
 			</div>
 		</div>
 	</div>
-	{% endif %}
+</div>
 
 	<style>
-	.custom-checkbox-wrapper {
-		position: relative;
-		display: flex;
-		justify-content: center;
-	}
-
-	.custom-checkbox-input {
-		position: absolute;
-		opacity: 0;
-		cursor: pointer;
-	}
-
-	.custom-checkbox-label {
-		display: flex;
-		align-items: center;
-		cursor: pointer;
-		padding: 12px 20px;
-		border: 2px solid var(--gray-200);
-		border-radius: 8px;
-		background-color: var(--white);
-		transition: all 0.3s ease;
-		min-width: 280px;
-		max-width: 400px;
-	}
-
-	.custom-checkbox-label:hover {
-		border-color: var(--primary-blue);
-		background-color: var(--gray-50);
-		transform: translateY(-2px);
-		box-shadow: 0 4px 8px rgba(0, 76, 145, 0.1);
-	}
-
-	.checkbox-box {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		width: 24px;
-		height: 24px;
-		border: 2px solid var(--gray-300);
-		border-radius: 6px;
-		margin-right: 12px;
-		background-color: var(--white);
-		transition: all 0.3s ease;
-		flex-shrink: 0;
-	}
-
-	.checkbox-icon {
-		color: var(--white);
-		font-size: 12px;
-		opacity: 0;
-		transition: opacity 0.2s ease;
-	}
-
-	.custom-checkbox-input:checked + .custom-checkbox-label .checkbox-box {
-		background-color: var(--primary-blue);
-		border-color: var(--primary-blue);
-	}
-
-	.custom-checkbox-input:checked + .custom-checkbox-label .checkbox-icon {
-		opacity: 1;
-	}
-
-	.custom-checkbox-input:checked + .custom-checkbox-label {
-		border-color: var(--primary-blue);
-		background-color: var(--primary-blue-tint);
-	}
-
-	.checkbox-text {
-		font-size: 1rem;
-		color: var(--gray-700);
-		font-weight: 500;
-	}
-
-	.custom-checkbox-input:checked + .custom-checkbox-label .checkbox-text {
-		color: var(--primary-blue);
-	}
-
 	.check-field {
-		border-top: 1px solid var(--gray-200);
+		border-top: 1px solid var(--border);
 		padding-top: 10px;
 		margin-top: 10px;
 	}
@@ -208,8 +148,9 @@ block content %}
 		font-size: 0.85rem;
 		max-height: 180px;
 		overflow-y: auto;
-		background-color: var(--gray-50);
-		border-radius: 6px;
+		background-color: var(--surface-muted);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-md);
 		padding: 8px;
 		margin: 6px 0 0;
 	}
@@ -221,11 +162,10 @@ block content %}
 	}
 
 	.field-updated {
-		border-color: var(--primary-blue) !important;
-		box-shadow: 0 0 0 3px var(--primary-blue-tint) !important;
+		border-color: var(--brand) !important;
+		box-shadow: 0 0 0 3px var(--brand-ring) !important;
 	}
 	</style>
-</div>
 
 <script>
 	// Add processing state to update button

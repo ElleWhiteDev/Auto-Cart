@@ -1,0 +1,26 @@
+{# Renders every visible WTForms field as a labelled form group,
+   with mobile keyboard and autofill hints based on the field name. #}
+{% macro render_fields(form, placeholders=False, new_password=False) %}
+{% set hints = {
+	'username': {'autocomplete': 'username', 'autocapitalize': 'none', 'spellcheck': 'false'},
+	'email': {'autocomplete': 'email', 'inputmode': 'email', 'autocapitalize': 'none', 'spellcheck': 'false'},
+	'password': {'autocomplete': 'new-password' if new_password else 'current-password'},
+	'current_password': {'autocomplete': 'current-password'},
+	'new_password': {'autocomplete': 'new-password'},
+	'confirm': {'autocomplete': 'new-password'},
+} %}
+{% for field in form if field.widget.input_type != 'hidden' %}
+{% set extra = hints.get(field.name, {}) %}
+<div class="form-group">
+	{{ field.label(class_="form-label") }}
+	{% if placeholders %}
+	{{ field(class_="form-control", placeholder=field.label.text, **extra) }}
+	{% else %}
+	{{ field(class_="form-control", **extra) }}
+	{% endif %}
+	{% for error in field.errors %}
+	<span class="form-text text-danger">{{ error }}</span>
+	{% endfor %}
+</div>
+{% endfor %}
+{% endmacro %}

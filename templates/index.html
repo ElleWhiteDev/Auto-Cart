@@ -3,28 +3,17 @@
 {% block body_class %}homepage{% endblock %}
 
 {% block content %}
-<!-- Hero Section -->
-<div class="text-center mb-6">
-	<h1 class="text-4xl font-bold text-gray-900 mb-4">
-		<i class="fas fa-shopping-cart text-primary mr-3"></i>
-		Welcome to Auto Cart
-	</h1>
-	{% if g.household %}
-	<p class="text-lg text-gray-600 max-w-2xl mx-auto">
-		<i class="fas fa-home"></i> <strong>{{ g.household.name }}</strong> -
-		Create and share recipes with your household members.
-	</p>
-	{% else %}
-	<p class="text-lg text-gray-600 max-w-2xl mx-auto">
-			Create smart pantry lists from your favorite recipes. Our AI-powered system
-		consolidates ingredients and helps you shop more efficiently.
-	</p>
-	{% endif %}
+<!-- Page header -->
+<div class="page-header home-header">
+	<div>
+		<h1>Recipes &amp; Pantry</h1>
+		<p>Pick recipes, build your pantry list, and send it to your Kroger cart.</p>
+	</div>
 </div>
 
 	{% set kroger_recovery_prompt = session.get('kroger_recovery_prompt') %}
 	{% if kroger_recovery_prompt %}
-	<div class="alert alert-warning mb-4">
+<div class="alert alert-warning alert-block mb-4">
 		<div class="font-semibold mb-2">
 			<i class="fas fa-exclamation-triangle mr-2"></i>{{ kroger_recovery_prompt['title'] }}
 		</div>
@@ -48,16 +37,31 @@
 	{% endif %}
 
 <!-- Main Application Layout -->
-<div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+<!-- Phone/tablet: one pane at a time. Desktop: three columns. -->
+{% set pantry_count = g.grocery_list.recipe_ingredients|length if g.grocery_list else 0 %}
+<div class="pane-tabs home-tabs" role="tablist" aria-label="Workspace">
+	<button type="button" role="tab" id="tab-pantry" aria-controls="pane-pantry" aria-selected="true" data-pane="pantry">
+		Pantry <span class="count">{{ pantry_count }}</span>
+	</button>
+	<button type="button" role="tab" id="tab-recipes" aria-controls="pane-recipes" aria-selected="false" data-pane="recipes">
+		Recipes <span class="count">{{ recipes|length }}</span>
+	</button>
+	<button type="button" role="tab" id="tab-add" aria-controls="pane-add" aria-selected="false" data-pane="add">
+		<i class="fas fa-plus"></i> Add
+	</button>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-3 workspace mb-8" id="workspace" data-pane="pantry">
 	<!-- Recipe Box - Left Column -->
-	<div class="recipe-box" data-collapsible="true">
+	<div class="recipe-box" id="pane-recipes" data-pane-id="recipes" role="tabpanel" aria-labelledby="tab-recipes">
 		<div class="recipe-box-header" data-role="header">
-			<h3><i class="fas fa-book-open mr-2"></i>Recipe Box</h3>
+<h3><i class="fas fa-book-open"></i>Recipe Box</h3>
+			<span class="panel-count">{{ recipes|length }}</span>
 		</div>
 		<form method="POST" action="{{ url_for('grocery.update_grocery_list') }}" class="p-0" data-role="body">
 			<!-- Tag filters -->
 			{% if all_tags %}
-			<div class="px-3 pt-3 pb-1 tag-filter-bar" id="tag-filter-bar">
+<div class="tag-filter-bar" id="tag-filter-bar">
 				<button type="button" class="tag-filter-btn active" data-tag="all" aria-pressed="true">All</button>
 				{% for tag in all_tags %}
 				<button type="button" class="tag-filter-btn" data-tag="{{ tag.name }}" aria-pressed="false">{{ tag.name }}</button>
@@ -78,7 +82,7 @@
 					<label for="recipe-{{ recipe.id }}" class="recipe-name">
 						{{ recipe.name }}
 						{% if recipe.tags %}
-						<span class="ms-1">
+<span>
 							{% for tag in recipe.tags %}
 							<span class="recipe-tag-badge" data-tag="{{ tag.name }}">{{ tag.name }}</span>
 							{% endfor %}
@@ -89,24 +93,24 @@
 				{% endfor %}
 
 				{% if not recipes %}
-				<div class="text-center p-6 text-gray-500">
-					<i class="fas fa-utensils text-4xl mb-3 text-gray-300"></i>
-					<p>No recipes yet. Add your first recipe to get started!</p>
+				<div class="empty-state">
+					<i class="fas fa-utensils"></i>
+					<p>No recipes yet. Add your first one to get started.</p>
 				</div>
 				{% endif %}
 			</div>
-			<div class="p-4 border-top">
+			<div class="panel-actions sticky-cta">
 				<button type="submit" class="btn btn-primary w-100" id="update-grocery-list-btn">
-					<i class="fas fa-sync-alt mr-2"></i>Update Pantry List
+					<i class="fas fa-sync-alt"></i>Update Pantry List<span class="selected-count" id="selected-count"></span>
 				</button>
 			</div>
 		</form>
 	</div>
 
 		<!-- Recipe Form - Middle Column -->
-	<div class="form-container" data-collapsible="true">
+	<div class="form-container" id="pane-add" data-pane-id="add" role="tabpanel" aria-labelledby="tab-add">
 		<div class="form-header" data-role="header">
-			<h3><i class="fas fa-plus-circle mr-2"></i>Add New Recipe</h3>
+<h3><i class="fas fa-plus"></i>Add a Recipe</h3>
 		</div>
 		<div class="form-body" data-role="body">
 			<form method="POST" action="{{ url_for('recipes.add_recipe') }}" id="user_form" class="modal-form">
@@ -125,7 +129,7 @@
 				<div class="form-group">
 					{{ form.url.label(class="form-label") }}
 					{{ form.url(class="form-input", placeholder="https://example.com/recipe") }}
-					<div class="mt-2">
+					<div class="field-tools">
 						<button type="button" id="extract-ai-btn" class="btn btn-secondary btn-sm">
 							<span id="extract-spinner" class="d-none">⏳</span>
 							<i class="fas fa-robot"></i> Extract with AI
@@ -140,10 +144,10 @@
 				<div class="form-group">
 					{{ form.ingredients_text.label(class="form-label") }}
 					{{ form.ingredients_text(class="form-textarea", rows="6", placeholder="Enter ingredients, one per line...") }}
-					<div class="mt-2">
-						<button type="button" id="standardize-btn" class="btn btn-accent btn-sm">
+					<div class="field-tools">
+						<button type="button" id="standardize-btn" class="btn btn-secondary btn-sm">
 							<span id="standardize-spinner" class="d-none">⏳</span>
-							<i class="fas fa-magic"></i> Standardize Ingredients
+<i class="fas fa-wand-magic-sparkles"></i> Standardize Ingredients
 						</button>
 					</div>
 					{% for error in form.ingredients_text.errors %}
@@ -162,9 +166,9 @@
 
 
 
-				<div class="action-buttons">
-					<button class="btn btn-primary btn-lg" type="submit">
-						<i class="fas fa-plus mr-2"></i>Add Recipe
+				<div class="recipe-form-submit">
+					<button class="btn btn-primary btn-lg w-100" type="submit">
+						<i class="fas fa-plus"></i>Add Recipe
 					</button>
 				</div>
 			</form>
@@ -172,171 +176,134 @@
 	</div>
 
 		<!-- Pantry List - Full Width on Mobile, Half on Desktop -->
-	<div class="grocery-list" data-collapsible="true">
-		<div class="grocery-list-header" data-role="header">
-			<h3 class="grocery-list-title">
-				<i class="fas fa-list-ul mr-2"></i>
-					Pantry
-			</h3>
-			<div class="d-flex align-items-center gap-1" style="margin-left:auto;">
-				<button type="button" id="sort-default-btn" onclick="sortPantryList('default')"
-					class="btn btn-sm btn-outline-secondary active-sort" title="Default order"
-					style="font-size:0.7rem;padding:2px 8px;">
-					<i class="fas fa-clock"></i>
-				</button>
-				<button type="button" id="sort-az-btn" onclick="sortPantryList('az')"
-					class="btn btn-sm btn-outline-secondary" title="Sort A–Z"
-					style="font-size:0.7rem;padding:2px 8px;">
-					A–Z
-				</button>
-			</div>
-		</div>
-
-		<div class="grocery-list-content" data-role="body">
-			<!-- List Management Section -->
-			<div class="mb-3">
-					{% if g.grocery_list %}
-						{% if all_grocery_lists and all_grocery_lists|length > 1 %}
-						<div class="mb-3">
-							<label for="listSelector" class="form-label small"><strong>Current List</strong></label>
-							<select id="listSelector" class="form-select form-select-sm" onchange="switchList(this.value)">
-								{% for list in all_grocery_lists %}
-								<option value="{{ list.id }}" {% if list.id == g.grocery_list.id %}selected{% endif %}>
-									{{ list.name }}
-								</option>
-								{% endfor %}
-							</select>
-						</div>
-						{% else %}
-						<div class="mb-3">
-							<div class="form-label small mb-1"><strong>Current List</strong></div>
-							<div class="text-sm text-gray-700 font-semibold">{{ g.grocery_list.name }}</div>
-						</div>
-						{% endif %}
-					{% endif %}
-
-				<!-- New List Form (collapsible) -->
-				<div id="newListForm" style="display: none;" class="mb-2 p-3 border rounded bg-light">
-					<form method="POST" action="{{ url_for('grocery.create_grocery_list') }}">
-						<div class="mb-2">
-							<label for="list_name" class="form-label small"><strong>New List Name:</strong></label>
-							<input type="text" class="form-control form-control-sm" id="list_name" name="list_name" placeholder="e.g., Costco Trip, Weekly Shopping" required>
-						</div>
-						<div class="d-flex gap-2">
-							<button type="submit" class="btn btn-sm btn-success flex-fill">
-								<i class="fas fa-check"></i> Create
-							</button>
-							<button type="button" class="btn btn-sm btn-secondary flex-fill" onclick="toggleNewListForm()">
-								<i class="fas fa-times"></i> Cancel
-							</button>
-						</div>
-					</form>
-				</div>
-
-				<!-- Rename List Form (collapsible) -->
+	<div class="grocery-list" id="pane-pantry" data-pane-id="pantry" role="tabpanel" aria-labelledby="tab-pantry">
+		<!-- Header: the list name is the title; list tools live in one menu -->
+		<div class="grocery-list-header pantry-head">
+			<span class="icon-chip icon-chip-accent" aria-hidden="true"><i class="fas fa-basket-shopping"></i></span>
+			<div class="pantry-title">
+				{% if g.grocery_list and all_grocery_lists and all_grocery_lists|length > 1 %}
+				<label for="listSelector" class="visually-hidden">Current list</label>
+				<select id="listSelector" class="list-switch" onchange="switchList(this.value)">
+					{% for list in all_grocery_lists %}
+					<option value="{{ list.id }}" {% if list.id == g.grocery_list.id %}selected{% endif %}>{{ list.name }}</option>
+					{% endfor %}
+				</select>
+				{% elif g.grocery_list %}
+				<h3 class="list-switch-static">{{ g.grocery_list.name }}</h3>
+				{% else %}
+				<h3 class="list-switch-static">Pantry List</h3>
+				{% endif %}
 				{% if g.grocery_list %}
-				<div id="renameListForm" style="display: none;" class="mb-2 p-3 border rounded bg-light">
-					<form method="POST" action="{{ url_for('grocery.rename_grocery_list', list_id=g.grocery_list.id) }}">
-						<div class="mb-2">
-							<label for="rename_list_name" class="form-label small"><strong>Rename List:</strong></label>
-							<input type="text" class="form-control form-control-sm" id="rename_list_name" name="list_name" value="{{ g.grocery_list.name }}" required>
-						</div>
-						<div class="d-flex gap-2">
-							<button type="submit" class="btn btn-sm btn-primary flex-fill">
-								<i class="fas fa-check"></i> Save
-							</button>
-							<button type="button" class="btn btn-sm btn-secondary flex-fill" onclick="toggleRenameListForm()">
-								<i class="fas fa-times"></i> Cancel
-							</button>
-						</div>
-					</form>
-				</div>
-				{% endif %}
-
-				<!-- Action Buttons Row -->
-				<div class="d-flex flex-column align-items-center gap-2">
-					<!-- First row: New, Rename, Clear -->
-					<div class="d-flex justify-content-center align-items-center" style="gap: 0.375rem;">
-						<button type="button" class="btn btn-sm btn-success" onclick="toggleNewListForm()" style="min-width: 90px;">
-							<i class="fas fa-plus mr-1"></i> New
-						</button>
-						{% if g.grocery_list %}
-						<button type="button" class="btn btn-sm btn-outline-primary" onclick="toggleRenameListForm()" style="min-width: 90px;">
-							<i class="fas fa-edit mr-1"></i> Rename
-						</button>
-						<button type="submit" form="clear-list-form" class="btn btn-sm btn-outline-warning" style="min-width: 90px;">
-							<i class="fas fa-broom mr-1"></i> Clear
-						</button>
-						{% endif %}
-					</div>
-
-					<!-- Hidden form for Clear button -->
-					{% if g.grocery_list %}
-					<form id="clear-list-form" method="POST" action="{{ url_for('grocery.clear_grocery_list') }}" style="display: none;"></form>
-					{% endif %}
-
-					<!-- Second row: Shop -->
-					{% if g.grocery_list %}
-					<div class="d-flex justify-content-center align-items-center gap-2">
-						<a href="{{ url_for('grocery.shopping_mode') }}" class="btn btn-sm btn-primary" style="min-width: 90px;">
-							<i class="fas fa-shopping-cart mr-1"></i> Shop
-						</a>
-						{% if all_grocery_lists and all_grocery_lists|length > 1 %}
-						<form method="POST" action="{{ url_for('grocery.delete_grocery_list', list_id=g.grocery_list.id) }}" style="display: inline;" onsubmit="return confirm('Are you sure you want to delete this list?');">
-							<button type="submit" class="btn btn-sm btn-outline-danger" style="min-width: 90px;">
-								<i class="fas fa-trash mr-1"></i> Delete
-							</button>
-						</form>
-						{% endif %}
-					</div>
-					{% endif %}
-				</div>
-			</div>
-
-			<!-- Coordination Cues -->
-			{% if g.grocery_list %}
-			<div class="mb-3">
-				{% if g.grocery_list.status == 'shopping' and g.grocery_list.shopping_user %}
-					<div class="text-muted small mb-2">
-					<i class="fas fa-shopping-cart"></i>
-					<strong>{{ g.grocery_list.shopping_user.username }}</strong> is currently shopping this list
-				</div>
-				{% endif %}
-
-				{% if g.grocery_list.last_modified_by %}
-				<div class="text-muted small">
-					<i class="fas fa-clock"></i> Last updated by
-					<strong>{{ g.grocery_list.last_modified_by.username }}</strong>
-					{% if g.grocery_list.last_modified_at %}
-					<span title="{{ g.grocery_list.last_modified_at|est_datetime('%Y-%m-%d %I:%M %p %Z') }}">
-						{{ g.grocery_list.last_modified_at|est_datetime('%I:%M %p') }}
+				<div class="pantry-meta">
+					<span class="meta-count">{{ pantry_count }} item{{ '' if pantry_count == 1 else 's' }}</span>
+					{% if g.grocery_list.last_modified_by %}
+					<span title="{{ g.grocery_list.last_modified_at|est_datetime('%Y-%m-%d %I:%M %p %Z') if g.grocery_list.last_modified_at else '' }}">
+						Updated by <strong>{{ g.grocery_list.last_modified_by.username }}</strong>{% if g.grocery_list.last_modified_at %} at {{ g.grocery_list.last_modified_at|est_datetime('%I:%M %p') }}{% endif %}
 					</span>
 					{% endif %}
 				</div>
 				{% endif %}
 			</div>
-			{% endif %}
 
-			<!-- Action Buttons -->
-			<div class="action-buttons mb-4">
-				<a class="btn btn-secondary" href="#email-modal" id="email-modal-trigger">
-					<i class="fas fa-envelope mr-2"></i>Email List
-				</a>
-				<button type="button" onclick="openKrogerAuth()" class="btn btn-accent">
-					<i class="fas fa-shopping-cart mr-2"></i>Add to Cart
-				</button>
+			<details class="menu" id="list-menu">
+				<summary class="btn btn-ghost btn-icon" aria-label="List options" title="List options">
+					<i class="fas fa-ellipsis"></i>
+				</summary>
+				<div class="menu-panel" role="menu">
+					<div class="menu-label">Sort items</div>
+					<button type="button" role="menuitemradio" class="menu-item active-sort" id="sort-default-btn" onclick="sortPantryList('default'); closeListMenu()">
+						<i class="fas fa-clock"></i>Order added<i class="fas fa-check menu-check"></i>
+					</button>
+					<button type="button" role="menuitemradio" class="menu-item" id="sort-az-btn" onclick="sortPantryList('az'); closeListMenu()">
+						<i class="fas fa-arrow-down-a-z"></i>A–Z<i class="fas fa-check menu-check"></i>
+					</button>
+					<div class="menu-sep" role="separator"></div>
+					<div class="menu-label">This list</div>
+					<button type="button" role="menuitem" class="menu-item" onclick="toggleNewListForm(); closeListMenu()">
+						<i class="fas fa-plus"></i>New list
+					</button>
+					{% if g.grocery_list %}
+					<button type="button" role="menuitem" class="menu-item" onclick="toggleRenameListForm(); closeListMenu()">
+						<i class="fas fa-pen"></i>Rename list
+					</button>
+					<button type="submit" role="menuitem" class="menu-item" form="clear-list-form">
+						<i class="fas fa-broom"></i>Clear all items
+					</button>
+					{% if all_grocery_lists and all_grocery_lists|length > 1 %}
+					<form method="POST" action="{{ url_for('grocery.delete_grocery_list', list_id=g.grocery_list.id) }}" onsubmit="return confirm('Are you sure you want to delete this list?');">
+						<button type="submit" role="menuitem" class="menu-item is-danger">
+							<i class="fas fa-trash"></i>Delete list
+						</button>
+					</form>
+					{% endif %}
+					{% endif %}
+				</div>
+			</details>
+		</div>
+
+		{% if g.grocery_list and g.grocery_list.status == 'shopping' and g.grocery_list.shopping_user %}
+		<div class="pantry-live">
+			<i class="fas fa-cart-shopping"></i>
+			<span><strong>{{ g.grocery_list.shopping_user.username }}</strong> is shopping this list now</span>
+		</div>
+		{% endif %}
+
+		<!-- New / rename forms open here from the menu -->
+		<div class="pantry-forms">
+			<div id="newListForm" style="display: none;" class="inline-form">
+				<form method="POST" action="{{ url_for('grocery.create_grocery_list') }}">
+					<label for="list_name" class="form-label">New list name</label>
+					<input type="text" class="form-control" id="list_name" name="list_name" placeholder="e.g., Costco Trip, Weekly Shopping" required>
+					<div class="list-toolbar-row">
+						<button type="button" class="btn btn-sm btn-outline" onclick="toggleNewListForm()">Cancel</button>
+						<button type="submit" class="btn btn-sm btn-primary">
+							<i class="fas fa-check"></i> Create
+						</button>
+					</div>
+				</form>
 			</div>
+			{% if g.grocery_list %}
+			<div id="renameListForm" style="display: none;" class="inline-form">
+				<form method="POST" action="{{ url_for('grocery.rename_grocery_list', list_id=g.grocery_list.id) }}">
+					<label for="rename_list_name" class="form-label">Rename list</label>
+					<input type="text" class="form-control" id="rename_list_name" name="list_name" value="{{ g.grocery_list.name }}" required>
+					<div class="list-toolbar-row">
+						<button type="button" class="btn btn-sm btn-outline" onclick="toggleRenameListForm()">Cancel</button>
+						<button type="submit" class="btn btn-sm btn-primary">
+							<i class="fas fa-check"></i> Save
+						</button>
+					</div>
+				</form>
+			</div>
+			<form id="clear-list-form" method="POST" action="{{ url_for('grocery.clear_grocery_list') }}" style="display: none;"></form>
+			{% endif %}
+		</div>
 
+		<!-- Primary actions: sticky above the tab bar on phones -->
+		<div class="pantry-actions sticky-cta">
+			<button type="button" onclick="openKrogerAuth()" class="btn btn-accent pantry-kroger">
+				<i class="fas fa-cart-plus"></i><span><span class="label-long">Send to </span>Kroger cart</span>
+			</button>
+			{% if g.grocery_list %}
+			<a href="{{ url_for('grocery.shopping_mode') }}" class="btn btn-outline" title="Shop in store">
+				<i class="fas fa-store"></i><span>Shop</span>
+			</a>
+			{% endif %}
+			<a class="btn btn-outline" href="#email-modal" id="email-modal-trigger" title="Email list">
+				<i class="fas fa-envelope"></i><span>Email</span>
+			</a>
+		</div>
+
+		<div class="grocery-list-content" data-role="body">
 				<!-- Pantry Items -->
 			{% if g.grocery_list %}
 			<ul class="m-0" id="pantry-list">
 				{% for ingredient in g.grocery_list.recipe_ingredients %}
 				{% set is_staple = ingredient.ingredient_name | lower in staple_names %}
-				<li class="grocery-item" data-ingredient-id="{{ ingredient.id }}"
+				<li class="grocery-item{% if is_staple %} is-staple{% endif %}" data-ingredient-id="{{ ingredient.id }}"
 					data-ingredient-name="{{ ingredient.ingredient_name | lower }}"
 					data-sort-name="{{ ingredient.ingredient_name | lower }}"
-					data-sort-order="{{ loop.index }}"
-					{% if is_staple %}style="opacity:0.55;"{% endif %}>
+					data-sort-order="{{ loop.index }}">
 					<div class="grocery-item-content">
 						<span class="grocery-item-text" onclick="editIngredient({{ ingredient.id }})">
 							{% if ingredient.quantity and ingredient.quantity > 0 and ingredient.measurement and not (ingredient.quantity == 1.0 and ingredient.measurement == 'unit') %}
@@ -347,9 +314,9 @@
 							{% endif %}
 						</span>
 						<div class="grocery-item-edit" style="display: none;">
-							<input type="number" class="edit-quantity" value="{{ ingredient.quantity or 1 }}" min="0" step="0.1" placeholder="Qty" title="Press Enter to save">
+<input type="number" class="edit-quantity" value="{{ ingredient.quantity or 1 }}" min="0" step="0.1" placeholder="Qty" title="Press Enter to save" inputmode="decimal">
 							<input type="text" class="edit-measurement" value="{{ ingredient.measurement or '' }}" placeholder="unit" title="Press Enter to save">
-							<input type="text" class="edit-name" value="{{ ingredient.ingredient_name }}" placeholder="Name (Enter to save)" title="Press Enter to save, Escape to cancel">
+<input type="text" class="edit-name" value="{{ ingredient.ingredient_name }}" placeholder="Name (Enter to save)" title="Press Enter to save, Escape to cancel" enterkeyhint="done" autocomplete="off">
 							<button type="button" class="btn-save" onclick="saveIngredient({{ ingredient.id }})" title="Save changes">
 								<i class="fas fa-check"></i>
 							</button>
@@ -358,10 +325,9 @@
 							</button>
 						</div>
 					</div>
-					<button type="button" class="grocery-item-remove"
+					<button type="button" class="grocery-item-remove staple-btn{% if is_staple %} is-on{% endif %}"
 							onclick="toggleStaple(this, '{{ ingredient.ingredient_name | lower }}')"
-							title="{% if is_staple %}Remove from pantry staples{% else %}Mark as pantry staple{% endif %}"
-							style="color:{% if is_staple %}var(--accent-orange){% else %}var(--gray-400){% endif %};background:none;border:none;padding:0 4px;font-size:0.85rem;">
+							title="{% if is_staple %}Remove from pantry staples{% else %}Mark as pantry staple (already have it){% endif %}">
 						<i class="{% if is_staple %}fas{% else %}far{% endif %} fa-star"></i>
 					</button>
 					<button type="button" class="grocery-item-remove delete-ingredient-btn"
@@ -374,29 +340,30 @@
 				{% endfor %}
 
 				{% if not g.grocery_list.recipe_ingredients %}
-				<li class="text-center p-6 text-gray-500">
-					<i class="fas fa-shopping-basket text-4xl mb-3 text-gray-300"></i>
-					<p>Your pantry list is empty. Select recipes to add ingredients!</p>
+				<li class="empty-state">
+					<i class="fas fa-basket-shopping"></i>
+					<p>This list is empty. Tick some recipes and hit <strong>Update Pantry List</strong>, or add an item below.</p>
 				</li>
 				{% endif %}
 			</ul>
 			{% else %}
 			<!-- No pantry list exists -->
-			<div class="text-center p-6 text-gray-500">
-				<i class="fas fa-exclamation-circle text-4xl mb-3 text-gray-300"></i>
-				<p>No pantry list found. Please create a new list to get started!</p>
+			<div class="empty-state">
+				<i class="fas fa-list"></i>
+				<p>No pantry list yet. Create one with <strong>New</strong> to get started.</p>
 			</div>
 			{% endif %}
 		</div>
 
 		<!-- Manual ingredient input -->
 		{% if g.grocery_list %}
-		<div class="p-4 border-top bg-gray-50">
+		<div class="pantry-add">
 			<form method="POST" action="{{ url_for('recipes.add_manual_ingredient') }}" id="manual-ingredient-form" onsubmit="handleManualIngredientSubmit(event)">
-				<div class="d-flex gap-2">
-					<input type="text" name="ingredient_text" class="form-input flex-1"
-						   placeholder="e.g., 2 cups flour or just milk" id="manual-ingredient-input">
-					<button type="submit" class="btn btn-primary" id="manual-ingredient-submit-btn" style="min-width: 60px;">
+				<div class="input-row">
+					<input type="text" name="ingredient_text" class="form-input"
+						   placeholder="Add an item — e.g. 2 cups flour" id="manual-ingredient-input" aria-label="Add an item"
+						   autocomplete="off" autocapitalize="none" enterkeyhint="done">
+					<button type="submit" class="btn btn-primary" id="manual-ingredient-submit-btn" title="Add item">
 						<i class="fas fa-plus"></i>
 					</button>
 				</div>
@@ -410,6 +377,7 @@
 <div class="modal-container" id="modal-zipcode">
 	<div class="my-modal">
 		<div class="modal-header">
+			<a href="#modal-closed" class="close-modal" aria-label="Close">&times;</a>
 			<h2 class="modal-title">
 				<i class="fas fa-map-marker-alt text-primary mr-2"></i>
 				Location Select
@@ -441,6 +409,7 @@
 <div class="modal-container" id="modal-store">
 	<div class="my-modal">
 		<div class="modal-header">
+			<a href="#modal-closed" class="close-modal" aria-label="Close">&times;</a>
 			<h2 class="modal-title">
 				<i class="fas fa-store text-primary mr-2"></i>
 				Store Select
@@ -480,6 +449,7 @@
 <div class="modal-container" id="modal-ingredient">
 	<div class="my-modal">
 		<div class="modal-header">
+			<a href="#modal-closed" class="close-modal" aria-label="Close">&times;</a>
 			<h2 class="modal-title">
 				<i class="fas fa-shopping-basket text-primary mr-2"></i>
 				Select Product
@@ -585,7 +555,7 @@
 					<button type="button" onclick="document.getElementById('skip-form').submit();" class="btn btn-outline">
 						<i class="fas fa-forward mr-2"></i>Skip
 					</button>
-					<button type="submit" class="btn btn-primary" id="add-to-cart-btn">
+					<button type="submit" class="btn btn-accent" id="add-to-cart-btn">
 						<i class="fas fa-cart-plus mr-2"></i>Add to Cart
 					</button>
 				</div>
@@ -600,6 +570,7 @@
 <div class="modal-container" id="modal-coupons">
 	<div class="my-modal">
 		<div class="modal-header">
+			<a href="#modal-closed" class="close-modal" aria-label="Close">&times;</a>
 			<h2 class="modal-title">
 				<i class="fas fa-tags text-primary mr-2"></i>
 				Savings &amp; Coupons
@@ -649,6 +620,7 @@
 <div class="modal-container" id="modal-skipped">
 	<div class="my-modal">
 		<div class="modal-header">
+			<a href="#modal-closed" class="close-modal" aria-label="Close">&times;</a>
 			<h2 class="modal-title">
 				<i class="fas fa-exclamation-triangle text-warning mr-2"></i>
 				Kroger Export Summary
@@ -659,83 +631,61 @@
 		</div>
 		<div class="modal-body">
 			{% if session.get('skipped_ingredients') %}
-			<p style="color: var(--gray-600); margin-bottom: 12px;">
-					These skipped ingredients won't be sent to Kroger. You can keep your pantry list as-is or remove the exported items and leave only these skipped items behind.
-			</p>
-			<div style="background-color: var(--accent-orange-tint); border: 1px solid var(--accent-orange-light); border-radius: 8px; padding: 15px; margin-bottom: 20px;">
-				<ul style="margin: 0; padding-left: 20px;">
+			<p class="text-sm">These skipped items won't be sent to Kroger:</p>
+			<div class="callout callout-accent">
+				<ul>
 					{% for ingredient in session.get('skipped_ingredients', []) %}
-					<li style="margin-bottom: 8px; color: var(--accent-orange-deep);">{{ ingredient }}</li>
+					<li>{{ ingredient }}</li>
 					{% endfor %}
 				</ul>
 			</div>
-			<p style="color: var(--gray-600); font-size: 14px;">
-				<i class="fas fa-info-circle mr-2"></i>
-				You can manually add these items to your cart later if needed.
-			</p>
 			{% else %}
-			<div style="background-color: var(--primary-blue-tint); border: 1px solid var(--primary-blue-light); border-radius: 8px; padding: 15px; margin-bottom: 20px; color: var(--primary-blue-dark);">
-				<i class="fas fa-info-circle mr-2"></i>
-					No items were skipped. If you choose to remove exported items after this send, the current pantry list will be cleared.
+			<div class="callout callout-info">
+				<i class="fas fa-circle-check"></i>
+				Nothing was skipped. If you remove exported items after sending, this pantry list will be cleared.
 			</div>
 			{% endif %}
 				<form method="GET" action="{{ url_for('kroger.kroger_send_to_cart') }}" class="modal-form">
 					<input type="hidden" name="confirmed" value="true" />
-					<div style="background-color: var(--gray-50); border: 1px solid var(--primary-blue-tint); border-radius: 8px; padding: 16px; margin-bottom: 20px; display: flex; flex-direction: column; gap: 14px;">
-						<label style="display: flex; align-items: flex-start; gap: 10px; color: var(--gray-800); cursor: pointer;">
-							<input type="checkbox" name="remove_added" value="true" style="margin-top: 4px;" />
+					<div class="check-list">
+						<label class="check-row">
+							<input type="checkbox" name="remove_added" value="true" />
 							<span>
-									<strong>Remove exported pantry list items after sending</strong><br />
-								<span style="font-size: 14px; color: var(--gray-600);">
+								<strong>Remove exported pantry list items after sending</strong>
+								<small>
 									{% if session.get('skipped_ingredients') %}
-										Keep only the skipped items on your pantry list after the Kroger send finishes.
+										Only the skipped items will stay on the list.
 									{% else %}
-										Clear the current pantry list after all items are sent to Kroger.
+										The list will be cleared after everything is sent.
 									{% endif %}
-								</span>
+								</small>
 							</span>
 						</label>
 						{% if kroger_email_recipients %}
-						<div style="background-color: white; border: 1px solid var(--gray-200); border-radius: 8px; padding: 14px;">
-							<div style="margin-bottom: 10px;">
-								<strong style="color: var(--gray-800);">Email selected household members</strong><br />
-								<span style="font-size: 14px; color: var(--gray-600);">
-									Choose who should get the Kroger pickup order update.
-								</span>
-							</div>
-							<div style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px;">
-								{% for recipient in kroger_email_recipients %}
-								<label style="display: flex; align-items: flex-start; gap: 10px; color: var(--gray-800); cursor: pointer; padding: 10px 12px; border: 1px solid var(--gray-200); border-radius: 8px; background-color: var(--gray-50);">
-									<input type="checkbox" name="email_recipient_ids" value="{{ recipient.id }}" style="margin-top: 4px;" />
-									<span>
-										<strong>{{ recipient.username }}{% if recipient.id == g.user.id %} (You){% endif %}</strong><br />
-										<span style="font-size: 14px; color: var(--gray-600);">{{ recipient.email }}</span>
-									</span>
-								</label>
-								{% endfor %}
-							</div>
-							<div style="background-color: var(--accent-orange-tint); border: 1px solid var(--accent-orange-light); border-radius: 8px; padding: 12px 14px;">
-								<div style="font-size: 13px; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; color: var(--accent-orange-dark); margin-bottom: 8px;">
-									Optional add-on
-								</div>
-								<label style="display: flex; align-items: flex-start; gap: 10px; color: var(--gray-800); cursor: pointer; margin-bottom: 0;">
-									<input type="checkbox" name="include_grocery_list" value="true" style="margin-top: 4px;" />
-									<span>
-										<strong>Include the pantry list in the email</strong><br />
-										<span style="font-size: 14px; color: var(--gray-600);">
-											Add the current pantry list items to the order update email.
-										</span>
-									</span>
-								</label>
-							</div>
-						</div>
+						<div class="toolbar-label" style="margin-top: var(--space-3);">Email selected household members</div>
+						{% for recipient in kroger_email_recipients %}
+						<label class="check-row">
+							<input type="checkbox" name="email_recipient_ids" value="{{ recipient.id }}" />
+							<span>
+								<strong>{{ recipient.username }}{% if recipient.id == g.user.id %} (you){% endif %}</strong>
+								<small>{{ recipient.email }}</small>
+							</span>
+						</label>
+						{% endfor %}
+						<label class="check-row">
+							<input type="checkbox" name="include_grocery_list" value="true" />
+							<span>
+								<strong>Include the pantry list in the email</strong>
+								<small>Optional — adds the current list items to the order update.</small>
+							</span>
+						</label>
 						{% endif %}
 					</div>
 					<div class="modal-actions">
 						<a href="#modal-closed" class="btn btn-outline">
 							<i class="fas fa-arrow-left mr-2"></i>Go Back
 						</a>
-						<button type="submit" class="btn btn-primary">
+						<button type="submit" class="btn btn-accent">
 							<i class="fas fa-check mr-2"></i>Continue to Kroger
 						</button>
 					</div>
@@ -748,7 +698,8 @@
 <div id="email-modal" class="modal-container">
     <div class="my-modal email-modal-content">
         <div class="modal-header">
-            <h2 class="modal-title">
+			<a href="#modal-closed" class="close-modal" aria-label="Close">&times;</a>
+			<h2 class="modal-title">
                 <i class="fas fa-envelope text-primary mr-2"></i>
 	                Email Pantry List & Recipes
             </h2>
@@ -896,6 +847,17 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 });
 
+// ── List options menu ─────────────────────────────────────────────────────
+function closeListMenu() {
+  const m = document.getElementById('list-menu');
+  if (m) m.open = false;
+}
+document.addEventListener('click', e => {
+  const m = document.getElementById('list-menu');
+  if (m && m.open && !m.contains(e.target)) m.open = false;
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeListMenu(); });
+
 // ── Pantry list sort ───────────────────────────────────────────────────────
 function sortPantryList(mode) {
   const list = document.getElementById('pantry-list');
@@ -930,59 +892,57 @@ async function toggleStaple(btn, ingredientName) {
 
   if (!data.success) return;
   const icon = btn.querySelector('i');
-  if (data.is_staple) {
-    icon.className = 'fas fa-star';
-    btn.style.color = 'var(--accent-orange)';
-    btn.title = 'Remove from pantry staples';
-    if (li) li.style.opacity = '0.55';
-  } else {
-    icon.className = 'far fa-star';
-    btn.style.color = 'var(--gray-400)';
-    btn.title = 'Mark as pantry staple';
-    if (li) li.style.opacity = '';
-  }
+  icon.className = data.is_staple ? 'fas fa-star' : 'far fa-star';
+  btn.classList.toggle('is-on', data.is_staple);
+  btn.title = data.is_staple ? 'Remove from pantry staples' : 'Mark as pantry staple (already have it)';
+  if (li) li.classList.toggle('is-staple', data.is_staple);
 }
 
-// Mobile Accordion Functionality
-document.addEventListener('DOMContentLoaded', () => {
-  const collapsibleSections = document.querySelectorAll('[data-collapsible="true"]');
+// ── Workspace tabs (phones/tablets) ───────────────────────────────────────
+(function() {
+  const workspace = document.getElementById('workspace');
+  const tabs = document.querySelectorAll('.home-tabs [data-pane]');
+  if (!workspace || !tabs.length) return;
 
-	  // On mobile, collapse all sections by default EXCEPT pantry list
-  if (window.innerWidth <= 768) {
-    collapsibleSections.forEach(section => {
-	      // Keep pantry list open, close others
-      if (section.classList.contains('grocery-list')) {
-        section.classList.add('is-open');
-      } else {
-        section.classList.remove('is-open');
-      }
+  function showPane(pane, focus) {
+    workspace.dataset.pane = pane;
+    tabs.forEach(t => {
+      const on = t.dataset.pane === pane;
+      t.setAttribute('aria-selected', on ? 'true' : 'false');
+      t.tabIndex = on ? 0 : -1;
+      if (on && focus) t.focus();
     });
+    try { sessionStorage.setItem('homePane', pane); } catch (e) {}
   }
 
-  // Add click handlers to headers
-  collapsibleSections.forEach(section => {
-    const header = section.querySelector('[data-role="header"]');
-    if (!header) return;
-
-    header.addEventListener('click', () => {
-      // Only enable accordion on mobile
-      if (window.innerWidth > 768) return;
-
-      section.classList.toggle('is-open');
+  tabs.forEach((t, i) => {
+    t.addEventListener('click', () => { showPane(t.dataset.pane); window.scrollTo({ top: 0 }); });
+    t.addEventListener('keydown', e => {
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+      const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+      showPane(next.dataset.pane, true);
     });
   });
 
-  // Re-check on window resize
-  window.addEventListener('resize', () => {
-    if (window.innerWidth > 768) {
-      // On desktop, ensure all sections are open
-      collapsibleSections.forEach(section => {
-        section.classList.add('is-open');
-      });
-    }
-  });
-});
+  // Form errors on the add-recipe form should open that pane; otherwise restore the last pane
+  let start = 'pantry';
+  try { start = sessionStorage.getItem('homePane') || 'pantry'; } catch (e) {}
+  if (document.querySelector('#pane-add .text-error')) start = 'add';
+  showPane(start);
+})();
 
+// ── Selected-recipe counter on the Update button ──────────────────────────
+(function() {
+  const boxes = document.querySelectorAll('#pane-recipes input[name="recipe_ids"]');
+  const label = document.getElementById('selected-count');
+  if (!boxes.length || !label) return;
+  function update() {
+    const n = Array.from(boxes).filter(b => b.checked).length;
+    label.textContent = n ? ` · ${n} selected` : '';
+  }
+  boxes.forEach(b => b.addEventListener('change', update));
+  update();
+})();
 	// Add loading state to Update Pantry List button
 const updateGroceryListForm = document.querySelector('form[action="/update_grocery_list"]');
 const updateGroceryListBtn = document.getElementById('update-grocery-list-btn');

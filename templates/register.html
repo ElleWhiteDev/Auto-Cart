@@ -1,4 +1,7 @@
-{% extends 'base.html' %} {% block body_class %}Register{% endblock %}
+{% extends 'base.html' %}
+{% from '_form_fields.html' import render_fields %}
+{% block title %}Create account - Auto Cart{% endblock %}
+{% block body_class %}Register{% endblock %}
 
 {% block head_extra %}
 {% if hcaptcha_site_key %}
@@ -8,132 +11,50 @@
 {% endblock %}
 
 {% block content %}
-
-<style>
-	.bg-orange {
-		background: linear-gradient(135deg, var(--accent-orange) 0%, var(--accent-orange-light) 100%) !important;
-	}
-	.btn-orange {
-		background: linear-gradient(135deg, var(--accent-orange) 0%, var(--accent-orange-light) 100%);
-		border: none;
-		color: white;
-		font-weight: 600;
-		transition: all 0.3s ease;
-	}
-	.btn-orange:hover {
-		background: linear-gradient(135deg, var(--accent-orange-light) 0%, var(--accent-orange-light) 100%);
-		color: white;
-		transform: translateY(-2px);
-		box-shadow: 0 4px 12px rgba(255, 102, 0, 0.3);
-	}
-	.btn-orange:active {
-		transform: translateY(0);
-	}
-</style>
-
-<div class="row g-4">
-	<div class="col-md-6">
-		<div class="card shadow h-100">
-			<div class="card-header bg-orange text-white">
-				<h3 class="h5 mb-0">
-					<i class="fas fa-user-plus"></i> Register
-				</h3>
+<div class="auth-wrap auth-wrap-wide">
+	<div class="auth-card">
+		<span class="brand-mark"><i class="fas fa-shopping-cart"></i></span>
+		<h1>Create your account</h1>
+		<p class="auth-sub">Save recipes, plan the week, and send your list to Kroger.</p>
+		<form method="POST" id="register-form">
+			{{ form.hidden_tag() }}
+			{{ render_fields(form, new_password=True) }}
+			{% if hcaptcha_site_key %}
+			<div class="form-group">
+				<div class="h-captcha" data-sitekey="{{ hcaptcha_site_key }}"></div>
 			</div>
-			<div class="card-body">
-				<p class="text-muted mb-4">
-					Register Below. Already have an account? <a href="/login">Login Here</a>
-				</p>
-
-				<form method="POST" id="register-form">
-					{{ form.hidden_tag() }} {% for field in form if field.widget.input_type !=
-					'hidden' %}
-					<div class="mb-3">
-						{{ field.label(class_="form-label") }}
-						{{ field(class_="form-control custom-form-control") }}
-						{% for error in field.errors %}
-						<span class="form-text text-danger"> {{ error }} </span>
-						{% endfor %}
-					</div>
-					{% endfor %}
-
-					{% if hcaptcha_site_key %}
-					<div class="mb-3">
-						<div class="h-captcha" data-sitekey="{{ hcaptcha_site_key }}"></div>
-					</div>
-					{% endif %}
-
-					<div class="d-grid">
-						<button class="btn btn-primary btn-lg" type="submit" id="register-btn">
-							<i class="fas fa-user-plus"></i> Sign Up
-						</button>
-					</div>
-				</form>
-			</div>
+			{% endif %}
+			<button class="btn btn-primary" type="submit" id="register-btn">Create account</button>
+		</form>
+		<div class="auth-footer">
+			<p>Already have an account? <a href="/login">Log in</a></p>
 		</div>
 	</div>
-
 	{% if g.user %}
-	<div class="col-md-6">
-		<div class="card shadow h-100">
-			<div class="card-header bg-orange text-white">
-				<h3 class="h5 mb-0">
-					<i class="fas fa-envelope"></i> Invite Someone to Auto-Cart
-				</h3>
+	<div class="auth-card">
+		<span class="brand-mark"><i class="fas fa-paper-plane"></i></span>
+		<h1>Invite someone</h1>
+		<p class="auth-sub">Send a friend an email with a short intro to Auto Cart and a link to sign up.</p>
+		<form method="POST" action="{{ url_for('auth.send_invite_email') }}" id="invite-form">
+			<div class="form-group">
+				<label for="invite_email" class="form-label">Their email</label>
+				<input type="email" class="form-control" id="invite_email" name="invite_email" placeholder="friend@example.com" required />
 			</div>
-			<div class="card-body">
-				<p class="text-muted mb-4">
-					Know someone who would love Auto-Cart? Send them an invitation email with information about the app and a link to register!
-				</p>
-				<form method="POST" action="{{ url_for('auth.send_invite_email') }}" id="invite-form">
-					<div class="mb-3">
-						<label for="invite_email" class="form-label">
-							<i class="fas fa-at"></i> Their Email Address
-						</label>
-						<input
-							type="email"
-							class="form-control"
-							id="invite_email"
-							name="invite_email"
-							placeholder="friend@example.com"
-							required
-						/>
-					</div>
-					<div class="mb-3">
-						<label for="invite_name" class="form-label">
-							<i class="fas fa-user"></i> Their Name (Optional)
-						</label>
-						<input
-							type="text"
-							class="form-control"
-							id="invite_name"
-							name="invite_name"
-							placeholder="John Doe"
-						/>
-					</div>
-					<div class="mb-3">
-						<label for="sender_name" class="form-label">
-							<i class="fas fa-signature"></i> Your Name (Optional)
-						</label>
-						<input
-							type="text"
-							class="form-control"
-							id="sender_name"
-							name="sender_name"
-							placeholder="Your name"
-						/>
-					</div>
-					<div class="d-grid">
-						<button type="submit" class="btn btn-primary btn-lg" id="invite-btn">
-							<i class="fas fa-paper-plane"></i> Send Invitation
-						</button>
-					</div>
-				</form>
+			<div class="form-group">
+				<label for="invite_name" class="form-label">Their name <span class="text-muted font-normal">(optional)</span></label>
+				<input type="text" class="form-control" id="invite_name" name="invite_name" placeholder="Jordan" />
 			</div>
-		</div>
+			<div class="form-group">
+				<label for="sender_name" class="form-label">Your name <span class="text-muted font-normal">(optional)</span></label>
+				<input type="text" class="form-control" id="sender_name" name="sender_name" placeholder="Your name" />
+			</div>
+			<button type="submit" class="btn btn-primary" id="invite-btn">
+				<i class="fas fa-paper-plane"></i> Send invitation
+			</button>
+		</form>
 	</div>
 	{% endif %}
 </div>
-
 <script>
 // Add processing state to register and invite buttons
 	document.addEventListener('DOMContentLoaded', function() {
@@ -145,14 +66,14 @@
 	if (registerForm && registerBtn) {
 		registerForm.addEventListener('submit', function() {
 			registerBtn.disabled = true;
-			registerBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Signing Up...';
+			registerBtn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>Signing Up...';
 		});
 	}
 
 	if (inviteForm && inviteBtn) {
 		inviteForm.addEventListener('submit', function() {
 			inviteBtn.disabled = true;
-			inviteBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Sending...';
+			inviteBtn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>Sending...';
 		});
 	}
 });

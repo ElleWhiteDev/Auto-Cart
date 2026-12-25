@@ -148,7 +148,7 @@
 
 <!-- Feature Announcement Section -->
 <div class="card" style="margin-bottom: var(--space-6); border-left: 4px solid var(--accent-orange);">
-	<div class="card-header" style="background-color: var(--accent-orange); color: var(--white);">
+	<div class="card-header">
 		<h3 style="margin: 0; font-size: var(--text-lg); font-weight: var(--font-semibold);">
 			<i class="fas fa-bullhorn"></i> Feature Announcements
 		</h3>
@@ -165,7 +165,7 @@
 			</div>
 			<form method="POST" action="{{ url_for('admin.send_feature_announcement') }}" style="display: inline;"
 			      onsubmit="return handleFeatureEmailSubmit(event, this, {{ users|length }});">
-				<button type="submit" class="btn" id="send-feature-email-btn" style="background-color: var(--accent-orange); color: var(--white); font-weight: var(--font-semibold); padding: var(--space-3) var(--space-6);">
+				<button type="submit" class="btn btn-accent" id="send-feature-email-btn">
 					<i class="fas fa-paper-plane"></i> Send to All Users ({{ users|length }})
 				</button>
 			</form>
@@ -174,23 +174,23 @@
 </div>
 
 <div class="card">
-	<div class="card-header" style="background-color: var(--primary-blue-dark); color: var(--white);">
-		<h3 style="margin: 0; font-size: var(--text-lg); font-weight: var(--font-semibold); color: var(--white);">
+	<div class="card-header">
+		<h3>
 			<i class="fas fa-users"></i> All Users ({{ users|length }})
 		</h3>
 	</div>
 	<div class="card-body" style="padding: 0;">
 		<div class="table-responsive">
 			<table class="table table-hover" style="margin-bottom: 0; width: 100%;">
-				<thead style="background-color: var(--gray-800);">
+				<thead>
 					<tr>
-						<th style="padding: var(--space-4); font-weight: var(--font-semibold); color: var(--white);">ID</th>
-						<th style="padding: var(--space-4); font-weight: var(--font-semibold); color: var(--white);">Username</th>
-						<th style="padding: var(--space-4); font-weight: var(--font-semibold); color: var(--white);">Email</th>
-						<th style="padding: var(--space-4); font-weight: var(--font-semibold); color: var(--white);">Admin</th>
-						<th style="padding: var(--space-4); font-weight: var(--font-semibold); color: var(--white);">Last Activity</th>
-						<th style="padding: var(--space-4); font-weight: var(--font-semibold); color: var(--white);">Kroger</th>
-						<th style="padding: var(--space-4); font-weight: var(--font-semibold); color: var(--white);">Actions</th>
+						<th>ID</th>
+						<th>Username</th>
+						<th>Email</th>
+						<th>Admin</th>
+						<th>Last Activity</th>
+						<th>Kroger</th>
+						<th>Actions</th>
 					</tr>
 				</thead>
 				<tbody>
@@ -206,7 +206,7 @@
 						<td style="padding: var(--space-4);">
 							<span id="email-display-{{ user.id }}">{{ user.email }}</span>
 							<input type="email" id="email-input-{{ user.id }}" value="{{ user.email }}" style="display: none; padding: var(--space-2); border: 1px solid var(--gray-300); border-radius: var(--radius-md);">
-							<button type="button" class="btn btn-sm" onclick="editEmail({{ user.id }})" id="edit-btn-{{ user.id }}" style="background-color: var(--info); color: var(--white); margin-left: var(--space-2);">
+							<button type="button" class="btn btn-sm btn-secondary" onclick="editEmail({{ user.id }})" id="edit-btn-{{ user.id }}" style="margin-left: var(--space-2);">
 								<i class="fas fa-edit"></i>
 							</button>
 							<button type="button" class="btn btn-sm btn-primary" onclick="saveEmail({{ user.id }})" id="save-btn-{{ user.id }}" style="display: none; margin-left: var(--space-2);">
@@ -273,25 +273,25 @@
 
 <!-- Households Section -->
 <div class="card" style="margin-top: var(--space-6);">
-	<div class="card-header" style="background-color: var(--primary-blue); color: var(--white); text-align: center;">
-		<h3 style="margin: 0; font-size: var(--text-lg); font-weight: var(--font-semibold); color: var(--white);">
+	<div class="card-header">
+		<h3>
 			<i class="fas fa-home"></i> All Households ({{ household_stats|length }})
 		</h3>
 	</div>
 	<div class="card-body" style="padding: 0;">
 		<div class="table-responsive">
 			<table class="table table-hover" style="margin-bottom: 0; width: 100%;">
-				<thead style="background-color: var(--primary-blue); color: var(--white);">
+				<thead>
 					<tr>
-						<th style="padding: var(--space-4); font-weight: var(--font-semibold); color: var(--white);">ID</th>
-						<th style="padding: var(--space-4); font-weight: var(--font-semibold); color: var(--white);">Name</th>
-						<th style="padding: var(--space-4); font-weight: var(--font-semibold); color: var(--white);">Owner</th>
-						<th style="padding: var(--space-4); font-weight: var(--font-semibold); color: var(--white);">Members</th>
-						<th style="padding: var(--space-4); font-weight: var(--font-semibold); color: var(--white);">Recipes</th>
-						<th style="padding: var(--space-4); font-weight: var(--font-semibold); color: var(--white);">Lists</th>
-						<th style="padding: var(--space-4); font-weight: var(--font-semibold); color: var(--white);">Meals</th>
-						<th style="padding: var(--space-4); font-weight: var(--font-semibold); color: var(--white);">Created</th>
-						<th style="padding: var(--space-4); font-weight: var(--font-semibold); color: var(--white);">Actions</th>
+						<th>ID</th>
+						<th>Name</th>
+						<th>Owner</th>
+						<th>Members</th>
+						<th>Recipes</th>
+						<th>Lists</th>
+						<th>Meals</th>
+						<th>Created</th>
+						<th>Actions</th>
 					</tr>
 				</thead>
 				<tbody>
@@ -335,7 +335,7 @@
 							{% endif %}
 						</td>
 						<td style="padding: var(--space-4);">
-							<button type="button" class="btn btn-sm" onclick="showMembersModal({{ stat.household.id }}, '{{ stat.household.name }}')" style="background-color: var(--info); color: var(--white); margin-right: var(--space-2);">
+							<button type="button" class="btn btn-sm btn-secondary" onclick="showMembersModal({{ stat.household.id }}, '{{ stat.household.name }}')" style="margin-right: var(--space-2);">
 								<i class="fas fa-users-cog"></i> Manage
 							</button>
 							<form method="POST" action="{{ url_for('admin.admin_delete_household', household_id=stat.household.id) }}" style="display: inline;" onsubmit="return confirm('Are you sure you want to delete household {{ stat.household.name }}? This will delete {{ stat.members_count }} memberships, {{ stat.recipes_count }} recipes, {{ stat.lists_count }} lists, and {{ stat.meals_count }} meals. This action cannot be undone.');">
@@ -363,8 +363,8 @@
 
 <!-- Recipe Tags Section -->
 <div class="card" id="tags-section" style="margin-top: var(--space-6);">
-	<div class="card-header" style="background-color: var(--accent-orange-deep); color: var(--white);">
-		<h3 style="margin: 0; font-size: var(--text-lg); font-weight: var(--font-semibold); color: var(--white);">
+	<div class="card-header">
+		<h3>
 			<i class="fas fa-tags"></i> Recipe Tags ({{ tag_stats|length }})
 		</h3>
 	</div>
@@ -372,7 +372,7 @@
 		{% if tag_stats %}
 		<div class="table-responsive">
 			<table class="table table-hover" style="margin-bottom: 0; width: 100%;">
-				<thead style="background-color: var(--accent-orange-tint);">
+				<thead>
 					<tr>
 						<th style="padding: var(--space-4); font-weight: var(--font-semibold); color: var(--gray-700);">Tag</th>
 						<th style="padding: var(--space-4); font-weight: var(--font-semibold); color: var(--gray-700);">Household</th>
@@ -384,7 +384,7 @@
 					{% for stat in tag_stats %}
 					<tr>
 						<td style="padding: var(--space-4);">
-							<span style="font-size:0.75rem;padding:3px 10px;border-radius:50rem;background:var(--accent-orange-deep);color:var(--white);display:inline-block;line-height:1.5;">{{ stat.tag.name }}</span>
+							<span class="recipe-tag-badge">{{ stat.tag.name }}</span>
 						</td>
 						<td style="padding: var(--space-4);">
 							{% if stat.tag.household %}
@@ -471,7 +471,7 @@
 			<div id="membersContent" style="display: none;">
 				<div class="table-responsive">
 					<table class="table table-hover">
-						<thead style="background-color: var(--gray-100);">
+						<thead>
 							<tr>
 								<th style="padding: var(--space-4); font-weight: var(--font-semibold); color: var(--gray-700);">Username</th>
 								<th style="padding: var(--space-4); font-weight: var(--font-semibold); color: var(--gray-700);">Email</th>

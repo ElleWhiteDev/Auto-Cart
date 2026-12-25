@@ -3,136 +3,106 @@
 {% block title %}Shopping Mode - Auto Cart{% endblock %}
 
 {% block content %}
-<div class="container mt-4" style="max-width: 600px;">
-	<!-- Header -->
-	<div class="d-flex justify-content-between align-items-center mb-3">
-		<h2><i class="fas fa-shopping-cart"></i> Shopping Mode</h2>
-		<a href="{{ url_for('main.homepage') }}" class="btn btn-outline-secondary">
+<div class="shopping-wrap">
+	<div class="page-header">
+		<div>
+			<div class="page-eyebrow"><i class="fas fa-store"></i> Shopping mode</div>
+			<h1>{{ grocery_list.name }}</h1>
+			{% if grocery_list.store %}
+			<p><i class="fas fa-location-dot"></i> {{ grocery_list.store }}</p>
+			{% endif %}
+		</div>
+		<a href="{{ url_for('main.homepage') }}" class="btn btn-outline btn-sm">
 			<i class="fas fa-times"></i> Exit
 		</a>
 	</div>
 
-		<div id="shopping-refresh-notice" class="alert alert-info" hidden>
-			<i class="fas fa-sync-alt"></i>
-			This list was updated. Refreshing...
-		</div>
-
-	<!-- List Name -->
-	<div class="card shadow mb-3">
-		<div class="card-body">
-			<h4 class="mb-0">{{ grocery_list.name }}</h4>
-			{% if grocery_list.store %}
-			<small class="text-muted"><i class="fas fa-store"></i> {{ grocery_list.store }}</small>
-			{% endif %}
-		</div>
+	<div id="shopping-refresh-notice" class="alert alert-info" hidden>
+		<i class="fas fa-sync-alt"></i>
+		This list was updated. Refreshing...
 	</div>
 
-	<!-- Progress Bar -->
-	<div class="card shadow mb-3">
-		<div class="card-body">
-			<div class="d-flex justify-content-between align-items-center mb-2">
-				<strong>Progress</strong>
-				<span class="badge" style="background-color: var(--accent-orange); color: white; font-size: 1rem; padding: 0.5rem 0.75rem;">{{ checked_items }} / {{ total_items }}</span>
-			</div>
-			<div class="progress" style="height: 25px;">
-				<div class="progress-bar bg-success" role="progressbar"
-					style="width: {% if total_items > 0 %}{{ (checked_items / total_items * 100)|int }}{% else %}0{% endif %}%"
-					aria-valuenow="{{ checked_items }}"
-					aria-valuemin="0"
-					aria-valuemax="{{ total_items }}">
-					{% if total_items > 0 %}{{ (checked_items / total_items * 100)|int }}%{% else %}0%{% endif %}
+	<div class="card mb-4 shopping-progress-card">
+		<div class="card-body shopping-hero">
+			<div>
+				<div class="shopping-progress-meta">
+					<span>Progress</span>
+					<span><strong>{{ checked_items }}</strong> of {{ total_items }} items</span>
+				</div>
+				<div class="progress" role="progressbar" aria-valuenow="{{ checked_items }}" aria-valuemin="0" aria-valuemax="{{ total_items }}" aria-label="Items checked off">
+					<div class="progress-bar" style="width: {% if total_items > 0 %}{{ (checked_items / total_items * 100)|int }}{% else %}0{% endif %}%"></div>
 				</div>
 			</div>
-		</div>
-	</div>
 
-	<!-- Shopping Status -->
-	<div class="card shadow mb-3">
-		<div class="card-body">
 			{% if grocery_list.status == 'shopping' %}
 				{% if grocery_list.shopping_user_id == g.user.id %}
-				<div class="alert alert-success mb-0">
-					<i class="fas fa-shopping-cart"></i> <strong>You are shopping this list</strong>
+				<div class="alert alert-success m-0">
+					<i class="fas fa-cart-shopping"></i> <span><strong>You're shopping this list.</strong> Your household can see it.</span>
 				</div>
-				<form method="POST" action="{{ url_for('grocery.end_shopping') }}" class="mt-2">
-					<button type="submit" class="btn btn-danger w-100">
-						<i class="fas fa-stop"></i> End Shopping Session
+				<form method="POST" action="{{ url_for('grocery.end_shopping') }}" class="m-0">
+					<button type="submit" class="btn btn-outline-danger w-100">
+						<i class="fas fa-stop"></i> End shopping session
 					</button>
 				</form>
 				{% else %}
-				<div class="alert alert-warning mb-0">
-					<i class="fas fa-user"></i> <strong>{{ grocery_list.shopping_user.username }}</strong> is currently shopping this list
+				<div class="alert alert-warning m-0">
+					<i class="fas fa-user"></i> <span><strong>{{ grocery_list.shopping_user.username }}</strong> is shopping this list right now.</span>
 				</div>
 				{% endif %}
 			{% else %}
-					<a href="#start-shopping-modal" class="btn btn-success w-100 btn-lg">
-						<i class="fas fa-play"></i> Start Shopping
-					</a>
+			<a href="#start-shopping-modal" class="btn btn-primary btn-lg w-100">
+				<i class="fas fa-play"></i> Start shopping
+			</a>
 			{% endif %}
 		</div>
 	</div>
 
-	<!-- Items List -->
-	<div class="card shadow mb-4">
-		<div class="card-header text-white" style="background: linear-gradient(135deg, var(--accent-orange) 0%, var(--accent-orange-light) 100%);">
-			<h5 class="mb-0" style="font-weight: 600;">Items</h5>
+	<div class="card mb-4">
+		<div class="card-header">
+			<i class="fas fa-list-check"></i>Items
+			<span class="panel-count">{{ items|length }}</span>
 		</div>
-		<div class="card-body p-0">
-			{% if items %}
-			<div class="list-group list-group-flush">
-				{% for item in items | sort(attribute='recipe_ingredient.ingredient_name') %}
-				{% set ri = item.recipe_ingredient %}
-				{% set is_staple = ri.ingredient_name | lower in staple_names %}
-				<div class="list-group-item shopping-item {% if item.is_checked %}checked{% endif %}"
-					data-item-id="{{ item.id }}"
-					{% if is_staple %}style="opacity:0.45;"{% endif %}>
-					<div class="form-check d-flex align-items-center">
-						<input
-							class="form-check-input me-3 item-checkbox"
-							type="checkbox"
-							id="item-{{ item.id }}"
-							{% if item.is_checked %}checked{% endif %}
-							style="width: 30px; height: 30px; cursor: pointer;">
-						<label class="form-check-label flex-grow-1" for="item-{{ item.id }}" style="cursor: pointer; font-size: 1.1rem;">
-							<div>
-								{% if ri.quantity and ri.quantity > 0 and ri.measurement and not (ri.quantity == 1.0 and ri.measurement == 'unit') %}
-								<strong>{{ ri.quantity|format_quantity }}{% if ri.measurement != 'unit' %} {{ ri.measurement }}{% endif %}</strong>
-								{% endif %}
-								{{ ri.ingredient_name }}
-								{% if is_staple %}
-								<span style="font-size:0.72rem;color:var(--gray-400);font-style:italic;"> — have it</span>
-								{% endif %}
-							</div>
-							{% if ri.recipe %}
-							<small class="text-muted">
-								<i class="fas fa-utensils"></i> {{ ri.recipe.name }}
-							</small>
+		{% if items %}
+		<div class="list-group list-group-flush">
+			{% for item in items | sort(attribute='recipe_ingredient.ingredient_name') %}
+			{% set ri = item.recipe_ingredient %}
+			{% set is_staple = ri.ingredient_name | lower in staple_names %}
+			<div class="list-group-item shopping-item{% if item.is_checked %} checked{% endif %}{% if is_staple %} is-staple{% endif %}"
+				data-item-id="{{ item.id }}">
+				<label for="item-{{ item.id }}">
+					<input class="item-checkbox" type="checkbox" id="item-{{ item.id }}" {% if item.is_checked %}checked{% endif %}>
+					<span>
+						<span class="item-text">
+							{% if ri.quantity and ri.quantity > 0 and ri.measurement and not (ri.quantity == 1.0 and ri.measurement == 'unit') %}
+							<strong>{{ ri.quantity|format_quantity }}{% if ri.measurement != 'unit' %} {{ ri.measurement }}{% endif %}</strong>
 							{% endif %}
-						</label>
-					</div>
-				</div>
-				{% endfor %}
+							{{ ri.ingredient_name }}
+						</span>
+						{% if is_staple %}<span class="staple-note"> — have it</span>{% endif %}
+						{% if ri.recipe %}
+						<small><i class="fas fa-utensils"></i> {{ ri.recipe.name }}</small>
+						{% endif %}
+					</span>
+				</label>
 			</div>
-			{% else %}
-			<div class="p-4 text-center text-muted">
-				<i class="fas fa-inbox fa-3x mb-3"></i>
-				<p>No items in this list</p>
-			</div>
-			{% endif %}
+			{% endfor %}
 		</div>
+		{% else %}
+		<div class="empty-state">
+			<i class="fas fa-inbox"></i>
+			<p>No items in this list.</p>
+		</div>
+		{% endif %}
 	</div>
 
-	<!-- Last Updated Info -->
 	{% if grocery_list.last_modified_by %}
-	<div class="text-center text-muted mb-4">
-		<small>
-			<i class="fas fa-clock"></i> Last updated by
-			<strong>{{ grocery_list.last_modified_by.username }}</strong>
-			{% if grocery_list.last_modified_at %}
-			{{ grocery_list.last_modified_at|est_datetime('%I:%M %p') }}
-			{% endif %}
-		</small>
-	</div>
+	<p class="text-center text-sm text-muted">
+		<i class="fas fa-clock"></i> Last updated by
+		<strong>{{ grocery_list.last_modified_by.username }}</strong>
+		{% if grocery_list.last_modified_at %}
+		at {{ grocery_list.last_modified_at|est_datetime('%I:%M %p') }}
+		{% endif %}
+	</p>
 	{% endif %}
 </div>
 
@@ -140,7 +110,7 @@
 		<div class="my-modal">
 			<div class="modal-header">
 				<h2 class="modal-title">
-					<i class="fas fa-bell text-primary mr-2"></i>Start Shopping
+					<i class="fas fa-bell"></i>Start shopping
 				</h2>
 				<p class="modal-description">
 					Let your household know you’re shopping so they have one last chance to request anything before you head out.
@@ -190,26 +160,6 @@
 		</div>
 	</div>
 
-<style>
-.shopping-item {
-	transition: background-color 0.3s ease;
-}
-
-.shopping-item.checked {
-	background-color: var(--gray-100);
-	opacity: 0.7;
-}
-
-.shopping-item.checked label {
-	text-decoration: line-through;
-	color: var(--gray-500);
-}
-
-.form-check-input:checked {
-	background-color: var(--success);
-	border-color: var(--success);
-}
-</style>
 
 <script>
 	const refreshNotice = document.getElementById('shopping-refresh-notice');

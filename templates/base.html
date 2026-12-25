@@ -2,14 +2,19 @@
 <html lang="en">
 	<head>
 		<meta charset="UTF-8" />
-		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+		<meta name="apple-mobile-web-app-capable" content="yes">
+		<meta name="mobile-web-app-capable" content="yes">
+		<meta name="apple-mobile-web-app-status-bar-style" content="default">
+		<meta name="apple-mobile-web-app-title" content="Auto Cart">
+		<link rel="apple-touch-icon" href="/static/icon-192.png">
 			<title>{% block title %}Auto Cart - Smart Pantry Planning{% endblock %}</title>
 			<meta name="description" content="Auto Cart helps you create smart pantry lists from your favorite recipes. Streamline your shopping experience with AI-powered ingredient consolidation.">
 
 		<!-- Favicon & PWA manifest -->
 		<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
 		<link rel="manifest" href="/static/manifest.json">
-		<meta name="theme-color" content="#004c91">
+		<meta name="theme-color" content="#ffffff">
 
 		<!-- Bootstrap CSS (minimal usage) -->
 		<link
@@ -28,12 +33,12 @@
 		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 		<link
 			rel="stylesheet"
-			href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Poppins:wght@400;500;600;700&display=swap"
+			href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
 		/>
 
 		<!-- Our Design System -->
-		<link rel="stylesheet" href="/static/stylesheets/design-system.css?v=7" />
-		<link rel="stylesheet" href="/static/stylesheets/style.css?v=9" />
+		<link rel="stylesheet" href="/static/stylesheets/design-system.css?v=11" />
+		<link rel="stylesheet" href="/static/stylesheets/style.css?v=14" />
 
 		<!-- JavaScript -->
 		<script src="/static/js/main.js?v=5" defer></script>
@@ -53,48 +58,52 @@
 	{% block head_extra %}{% endblock %}
 	</head>
 
-	<body class="{% block body_class %}{% endblock %}">
+	<body class="{% block body_class %}{% endblock %}{% if g.user and g.household %} has-tabbar{% endif %}">
 		<!-- Navigation -->
+		{% set ep = request.endpoint or '' %}
 		<nav class="navbar">
 			<div class="container">
-				<div class="navbar-row flex justify-between items-center w-100">
+				<div class="navbar-row">
 					<a href="{{url_for('main.homepage')}}" class="navbar-brand">
-						<i class="fas fa-shopping-cart mr-2"></i>Auto Cart
+						<span class="brand-mark"><i class="fas fa-shopping-cart"></i></span>Auto Cart
 					</a>
 					<button type="button" class="nav-toggle" id="nav-toggle" aria-label="Toggle navigation" aria-controls="nav-menu" aria-expanded="false">
 						<i class="fas fa-bars"></i>
 					</button>
 					<div class="nav-right" id="nav-menu">
 						{% if g.user is none %}
-						<a class="nav-link" href="{{url_for('auth.login')}}">
-							<i class="fas fa-sign-in-alt"></i> Login
+						<a class="nav-link{% if ep == 'auth.login' %} active{% endif %}" href="{{url_for('auth.login')}}">
+							<i class="fas fa-sign-in-alt"></i> Log in
 						</a>
-						<a class="nav-link" href="{{url_for('auth.register')}}">
-							<i class="fas fa-user-plus"></i> Register
+						<a class="btn btn-primary btn-sm" href="{{url_for('auth.register')}}">
+							Create account
 						</a>
 						{% else %}
 						{% if g.household %}
-						<a class="nav-link" href="{{url_for('main.household_settings')}}">
-							<i class="fas fa-home"></i> {{ g.household.name }}
+						<a class="nav-link nav-primary{% if ep == 'main.homepage' %} active{% endif %}" href="{{url_for('main.homepage', direct=1)}}">
+							<i class="fas fa-utensils"></i> Recipes &amp; Pantry
 						</a>
-						<a class="nav-link" href="{{url_for('main.homepage', direct=1)}}">
-							<i class="fas fa-utensils"></i> Home
-						</a>
-						<a class="nav-link" href="{{url_for('meal_plan.meal_plan')}}">
+						<a class="nav-link nav-primary{% if ep.startswith('meal_plan.') %} active{% endif %}" href="{{url_for('meal_plan.meal_plan')}}">
 							<i class="fas fa-calendar-alt"></i> Meal Plan
 						</a>
 						{% endif %}
 						<a class="nav-link" href="https://nest-notes-c91dd01057b7.herokuapp.com/index.html" target="_blank" rel="noopener">
 							<img src="{{ url_for('static', filename='nest-notes-logo.svg') }}" alt="" class="nav-link-logo"> Nest Notes
 						</a>
-						<a class="nav-link" href="{{url_for('auth.profile')}}">
-							<i class="fas fa-user"></i> {{ g.user.username }}
-						</a>
 						<a class="nav-link" href="#feedback-modal" id="feedback-modal-trigger">
 							<i class="fas fa-comment-dots"></i> Feedback
 						</a>
-						<a class="nav-link" href="{{url_for('auth.logout')}}">
-							<i class="fas fa-sign-out-alt"></i> Logout
+						<span class="nav-divider" aria-hidden="true"></span>
+						{% if g.household %}
+						<a class="nav-household nav-primary" href="{{url_for('main.household_settings')}}" title="Household settings">
+							<i class="fas fa-home"></i><span>{{ g.household.name }}</span>
+						</a>
+						{% endif %}
+						<a class="nav-link nav-primary{% if ep == 'auth.profile' %} active{% endif %}" href="{{url_for('auth.profile')}}" title="Profile">
+							<span class="nav-avatar">{{ g.user.username[:1] }}</span> {{ g.user.username }}
+						</a>
+						<a class="nav-link" href="{{url_for('auth.logout')}}" title="Log out">
+							<i class="fas fa-sign-out-alt"></i><span class="nav-logout-label"> Log out</span>
 						</a>
 						{% endif %}
 					</div>
@@ -121,9 +130,31 @@
 		<!-- Footer -->
 		<footer class="site-footer">
 			<div class="container">
-				<p>&copy; {{ current_year }} Auto Cart &dash; site by <a href="https://ellewhite.dev" target="_blank" rel="noopener noreferrer">ellewhite.dev</a></p>
+				<span class="footer-brand"><i class="fas fa-shopping-cart"></i> Auto Cart</span>
+				<p>&copy; {{ current_year }} &middot; site by <a href="https://ellewhite.dev" target="_blank" rel="noopener noreferrer">ellewhite.dev</a></p>
 			</div>
 		</footer>
+
+		<!-- Mobile tab bar -->
+		{% if g.user and g.household %}
+		<nav class="tabbar" aria-label="Primary">
+			<a href="{{ url_for('main.homepage', direct=1) }}" class="tabbar-item{% if ep == 'main.homepage' %} active{% endif %}">
+				<i class="fas fa-basket-shopping"></i><span>Pantry</span>
+			</a>
+			<a href="{{ url_for('meal_plan.meal_plan') }}" class="tabbar-item{% if ep.startswith('meal_plan.') %} active{% endif %}">
+				<i class="fas fa-calendar-days"></i><span>Meal Plan</span>
+			</a>
+			<a href="{{ url_for('grocery.shopping_mode') }}" class="tabbar-item{% if ep == 'grocery.shopping_mode' %} active{% endif %}">
+				<i class="fas fa-store"></i><span>Shop</span>
+			</a>
+			<a href="{{ url_for('main.household_settings') }}" class="tabbar-item{% if ep == 'main.household_settings' %} active{% endif %}">
+				<i class="fas fa-house-user"></i><span>Household</span>
+			</a>
+			<a href="{{ url_for('auth.profile') }}" class="tabbar-item{% if ep == 'auth.profile' %} active{% endif %}">
+				<i class="fas fa-circle-user"></i><span>Profile</span>
+			</a>
+		</nav>
+		{% endif %}
 
 		<!-- Feedback Modal -->
 		{% if g.user %}
@@ -131,14 +162,12 @@
 			<div class="my-modal">
 				<div class="modal-header">
 					<h2 class="modal-title">
-						<i class="fas fa-comment-dots text-primary mr-2"></i>Submit Feedback
+						<i class="fas fa-comment-dots"></i>Send feedback
 					</h2>
-					<a href="#modal-closed" class="close-modal">&times;</a>
+					<p class="modal-description">Share a suggestion, report a bug, or tell us what's working.</p>
+					<a href="#modal-closed" class="close-modal" aria-label="Close">&times;</a>
 				</div>
 				<div class="modal-body">
-					<p class="text-gray-600 mb-4">
-						We'd love to hear your thoughts! Share your feedback, suggestions, or report any issues you've encountered.
-					</p>
 					<form method="POST" action="{{ url_for('main.submit_feedback') }}" id="feedback-form">
 						<div class="form-group">
 							<label for="feedback-type" class="form-label">Feedback Type</label>
@@ -195,6 +224,27 @@
 				link.addEventListener('click', function() { setNavOpen(false); });
 			});
 		});
+
+		// Phones: while the on-screen keyboard is open, hide the tab bar and
+		// floating buttons so the field being typed in has room.
+		(function() {
+			const typing = 'input:not([type=checkbox]):not([type=radio]):not([type=submit]):not([type=button]):not([type=hidden]), textarea';
+			const small = window.matchMedia('(max-width: 768px)');
+			const touch = navigator.maxTouchPoints > 0 || 'ontouchstart' in window;
+			let t;
+			document.addEventListener('focusin', function(e) {
+				if (!touch || !small.matches || !e.target.matches(typing)) return;
+				clearTimeout(t);
+				document.body.classList.add('kb-open');
+			});
+			document.addEventListener('focusout', function() {
+				t = setTimeout(function() {
+					if (!document.activeElement || !document.activeElement.matches(typing)) {
+						document.body.classList.remove('kb-open');
+					}
+				}, 120);
+			});
+		})();
 
 		// Handle feedback form submission loading state
 		document.addEventListener('DOMContentLoaded', function() {
