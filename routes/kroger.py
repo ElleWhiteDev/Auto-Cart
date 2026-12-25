@@ -4,7 +4,9 @@ Kroger API integration routes blueprint.
 Handles Kroger authentication, product search, and cart management.
 """
 
+import re
 from collections import Counter
+from typing import Optional
 
 from flask import (
     Blueprint,
@@ -43,6 +45,60 @@ def _get_household_kroger_user() -> User:
     if g.household and g.household.kroger_user_id:
         kroger_user = User.query.get(g.household.kroger_user_id)
     return kroger_user
+
+
+KROGER_FLOW_USER_KEY = "kroger_flow_user_id"
+
+
+def _resolve_kroger_user(kroger_workflow) -> tuple[Optional[User], Optional[str]]:
+    """
+    Pick the Kroger account to use for this cart flow and return it with a valid token.
+
+    Tries, in order: the account already chosen earlier in this flow, the
+    household's designated Kroger account, then the logged-in member's own
+    account. Each candidate's token is checked and refreshed if needed, so a
+    member whose household account has expired can still shop with their own
+    connected account instead of hitting a silent 401.
+    """
+    candidates: list[User] = []
+    flow_user_id = session.get(KROGER_FLOW_USER_KEY)
+    if flow_user_id:
+        flow_user = db.session.get(User, flow_user_id)
+        if flow_user:
+            candidates.append(flow_user)
+    for candidate in (_get_household_kroger_user(), g.user):
+        if candidate and all(candidate.id != c.id for c in candidates):
+            candidates.append(candidate)
+
+    for candidate in candidates:
+        if not candidate.oauth_token:
+            continue
+        token = kroger_workflow.ensure_valid_token(candidate)
+        if token:
+            session[KROGER_FLOW_USER_KEY] = candidate.id
+            return candidate, token
+        logger.warning(f"Kroger token unusable for user {candidate.id}; trying next account")
+
+    session.pop(KROGER_FLOW_USER_KEY, None)
+    return None, None
+
+
+def _get_flow_kroger_user() -> Optional[User]:
+    """Return the account chosen for the current flow, falling back to the household account."""
+    flow_user_id = session.get(KROGER_FLOW_USER_KEY)
+    if flow_user_id:
+        flow_user = db.session.get(User, flow_user_id)
+        if flow_user and flow_user.oauth_token:
+            return flow_user
+    return _get_household_kroger_user()
+
+
+def _zip_error(message: str, zipcode: str = "") -> Response:
+    """Reopen the ZIP code step with an explanation shown inside the modal."""
+    session["kroger_zip_error"] = message
+    session["kroger_zip"] = zipcode
+    session["open_modal"] = "modal-zipcode"
+    return redirect(url_for("main.homepage"))
 
 
 def _build_send_to_cart_resume_url() -> str:
@@ -347,6 +403,19 @@ def kroger_authenticate() -> Response:
             )
         else:
             kroger_session_manager.clear_kroger_session_data()
+            session.pop(KROGER_FLOW_USER_KEY, None)
+
+            # A member doesn't need to log into Kroger when the household's
+            # designated account still works.
+            household_user = _get_household_kroger_user()
+            if (
+                household_user
+                and household_user.id != g.user.id
+                and household_user.oauth_token
+                and kroger_workflow.ensure_valid_token(household_user)
+            ):
+                session[KROGER_FLOW_USER_KEY] = household_user.id
+                return _modal_redirect(url_for("main.homepage") + "#modal-zipcode")
 
         result = kroger_workflow.handle_authentication(
             g.user,
@@ -404,6 +473,8 @@ def callback() -> Response:
     else:
         flash("Failed to connect to Kroger. Please try again.", "danger")
 
+    if g.user and g.user.oauth_token:
+        session[KROGER_FLOW_USER_KEY] = g.user.id
     session["open_modal"] = "modal-zipcode"
     return redirect(url_for("main.homepage"))
 
@@ -417,24 +488,45 @@ def location_search() -> Response:
     Returns:
         Redirect to homepage with store selection modal
     """
-    zipcode = request.form.get("zipcode")
-
-    # Use household's Kroger user if set, otherwise current user
-    kroger_user = _get_household_kroger_user()
-
-    if not kroger_user or not kroger_user.oauth_token:
-        flash("Please connect a Kroger account first", "danger")
-        return redirect(url_for("main.homepage"))
+    raw_zip = (request.form.get("zipcode") or "").strip()
+    # Accept "40391", "40391-1234" or " 40391 " and search on the 5-digit ZIP
+    zipcode = re.sub(r"\D", "", raw_zip)[:5]
+    if len(zipcode) != 5:
+        return _zip_error("Enter a 5-digit ZIP code.", raw_zip)
 
     kroger_workflow = current_app.config.get("kroger_workflow")
     if not kroger_workflow:
         flash("Kroger integration not configured", "danger")
         return redirect(url_for("main.homepage"))
 
-    redirect_url = kroger_workflow.handle_location_search(
-        zipcode, kroger_user.oauth_token
-    )
-    return _modal_redirect(redirect_url)
+    kroger_user, token = _resolve_kroger_user(kroger_workflow)
+    if not kroger_user:
+        session["kroger_zip"] = zipcode
+        _store_kroger_recovery_prompt(
+            "Reconnect Kroger to pick a store",
+            "The Kroger connection for your household has expired. "
+            "Reconnect to search for stores and build your cart.",
+            "Reconnect Kroger",
+            url_for("kroger.kroger_authenticate"),
+            "Household Settings",
+            url_for("main.household_settings"),
+        )
+        return redirect(url_for("main.homepage"))
+
+    stores = kroger_workflow.kroger_service.get_stores(zipcode, token)
+    if stores is None:
+        return _zip_error(
+            "We couldn't reach Kroger just now. Please try again in a moment.", zipcode
+        )
+    if not stores:
+        return _zip_error(
+            f"No Kroger stores found near {zipcode}. Try a nearby ZIP code.", zipcode
+        )
+
+    kroger_workflow.session_manager.store_stores(stores)
+    session.pop("kroger_zip_error", None)
+    session["kroger_zip"] = zipcode
+    return _modal_redirect(url_for("main.homepage") + "#modal-store")
 
 
 @kroger_bp.route("/select-store", methods=["POST"])
@@ -466,8 +558,8 @@ def kroger_product_search() -> Response:
     Returns:
         Redirect to homepage with product selection modal
     """
-    # Get household's Kroger user
-    kroger_user = _get_household_kroger_user()
+    # Use the account validated earlier in this flow
+    kroger_user = _get_flow_kroger_user()
 
     if not kroger_user or not kroger_user.oauth_token:
         flash("Please connect a Kroger account first", "danger")

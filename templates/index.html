@@ -383,14 +383,24 @@
 				Location Select
 			</h2>
 			<p class="modal-description">
-				Please enter your zipcode to find the nearest Kroger store
+				Enter your ZIP code to find nearby Kroger stores.
 			</p>
 		</div>
 		<div class="modal-body">
-			<form method="POST" action="{{ url_for('kroger.location_search') }}" class="modal-form">
+			{% set zip_error = session.pop('kroger_zip_error', None) %}
+			{% if zip_error %}
+			<div class="alert alert-warning" role="alert">
+				<i class="fas fa-exclamation-circle"></i>
+				<span>{{ zip_error }}</span>
+			</div>
+			{% endif %}
+			<form method="POST" action="{{ url_for('kroger.location_search') }}" class="modal-form" id="zipcode-form">
 				<div class="form-group">
-					<label for="zipcode" class="form-label">Zipcode:</label>
-					<input type="text" name="zipcode" id="zipcode" placeholder="Enter Zipcode" class="form-input" required />
+					<label for="zipcode" class="form-label">ZIP code</label>
+					<input type="text" name="zipcode" id="zipcode" placeholder="e.g. 40391" class="form-input" required
+						   inputmode="numeric" autocomplete="postal-code" maxlength="10"
+						   pattern="\s*[0-9]{5}(-?[0-9]{4})?\s*" title="Enter a 5-digit ZIP code"
+						   enterkeyhint="search" value="{{ session.get('kroger_zip', '') }}" />
 				</div>
 				<div class="modal-actions">
 					<a href="#modal-closed" class="btn btn-outline">
@@ -1006,6 +1016,18 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     });
 });
+
+// Loading state for the ZIP code step (Kroger can take a moment)
+const zipForm = document.getElementById('zipcode-form');
+if (zipForm) {
+    zipForm.addEventListener('submit', function() {
+        const btn = zipForm.querySelector('button[type="submit"]');
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>Finding stores...';
+        }
+    });
+}
 
 // Add loading state to search button
 const searchForm = document.getElementById('custom-search-form');

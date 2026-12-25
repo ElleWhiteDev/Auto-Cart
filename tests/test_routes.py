@@ -1278,6 +1278,136 @@ class TestKrogerRoutes:
             assert "skipped_grocery_list_item_ids" not in sess
             assert "kroger_post_auth_redirect" not in sess
             assert "kroger_recovery_prompt" not in sess
+    # --- ZIP code / store lookup -------------------------------------------
+
+    def _household_account_expired(self, db_session, sample_household, sample_user):
+        """Household Kroger account belongs to another member and its token is dead;
+        the logged-in member has their own working connection."""
+        owner = self._add_household_member(
+            db_session, sample_household, sample_user, "kroger_owner", "owner@example.com"
+        )
+        owner.oauth_token = "expired-household-token"
+        owner.refresh_token = "dead-refresh"
+        sample_user.oauth_token = "member-token"
+        sample_user.refresh_token = "member-refresh"
+        sample_household.kroger_user_id = owner.id
+        db_session.commit()
+        return owner
+
+    def test_location_search_falls_back_to_member_account(
+        self, authenticated_client, db_session, sample_household, sample_user, monkeypatch
+    ):
+        """An expired household Kroger account must not loop back to the ZIP modal."""
+        owner = self._household_account_expired(db_session, sample_household, sample_user)
+        workflow = authenticated_client.application.config["kroger_workflow"]
+        monkeypatch.setattr(
+            workflow,
+            "ensure_valid_token",
+            lambda user: None if user.id == owner.id else "member-token",
+        )
+        calls = {}
+
+        def fake_get_stores(zipcode, token, limit=5):
+            calls["zipcode"], calls["token"] = zipcode, token
+            return [("1 Main St", "Lexington", "loc-1")]
+
+        monkeypatch.setattr(workflow.kroger_service, "get_stores", fake_get_stores)
+        with authenticated_client.session_transaction() as sess:
+            sess["household_id"] = sample_household.id
+
+        response = authenticated_client.post("/location-search", data={"zipcode": " 40391-1234 "})
+
+        assert response.status_code == 302
+        assert calls == {"zipcode": "40391", "token": "member-token"}
+        with authenticated_client.session_transaction() as sess:
+            assert sess["open_modal"] == "modal-store"
+            assert sess["stores"] == [["1 Main St", "Lexington", "loc-1"]] or sess["stores"] == [("1 Main St", "Lexington", "loc-1")]
+            assert sess["kroger_flow_user_id"] == sample_user.id
+
+    def test_location_search_rejects_invalid_zip(
+        self, authenticated_client, sample_household, monkeypatch
+    ):
+        """A malformed ZIP explains itself instead of silently reopening the modal."""
+        workflow = authenticated_client.application.config["kroger_workflow"]
+        monkeypatch.setattr(
+            workflow.kroger_service,
+            "get_stores",
+            lambda *a, **k: pytest.fail("Kroger should not be called for a bad ZIP"),
+        )
+        with authenticated_client.session_transaction() as sess:
+            sess["household_id"] = sample_household.id
+
+        response = authenticated_client.post(
+            "/location-search", data={"zipcode": "abc"}, follow_redirects=True
+        )
+
+        assert response.status_code == 200
+        assert b"Enter a 5-digit ZIP code." in response.data
+
+    def test_location_search_explains_no_nearby_stores(
+        self, authenticated_client, db_session, sample_household, sample_user, monkeypatch
+    ):
+        """No stores near the ZIP shows a message and keeps what was typed."""
+        sample_user.oauth_token = "member-token"
+        sample_user.refresh_token = "member-refresh"
+        sample_household.kroger_user_id = sample_user.id
+        db_session.commit()
+        workflow = authenticated_client.application.config["kroger_workflow"]
+        monkeypatch.setattr(workflow, "ensure_valid_token", lambda user: "member-token")
+        monkeypatch.setattr(workflow.kroger_service, "get_stores", lambda *a, **k: [])
+        with authenticated_client.session_transaction() as sess:
+            sess["household_id"] = sample_household.id
+
+        response = authenticated_client.post(
+            "/location-search", data={"zipcode": "99999"}, follow_redirects=True
+        )
+
+        assert b"No Kroger stores found near 99999" in response.data
+        assert b'value="99999"' in response.data
+
+    def test_location_search_prompts_reconnect_when_no_account_works(
+        self, authenticated_client, db_session, sample_household, sample_user, monkeypatch
+    ):
+        """When every Kroger connection is dead, ask to reconnect instead of looping."""
+        self._household_account_expired(db_session, sample_household, sample_user)
+        workflow = authenticated_client.application.config["kroger_workflow"]
+        monkeypatch.setattr(workflow, "ensure_valid_token", lambda user: None)
+        with authenticated_client.session_transaction() as sess:
+            sess["household_id"] = sample_household.id
+
+        response = authenticated_client.post(
+            "/location-search", data={"zipcode": "40391"}, follow_redirects=True
+        )
+
+        assert b"Reconnect Kroger to pick a store" in response.data
+
+    def test_authenticate_uses_working_household_account(
+        self, authenticated_client, db_session, sample_household, sample_user, monkeypatch
+    ):
+        """A member skips Kroger login when the household account still works."""
+        owner = self._add_household_member(
+            db_session, sample_household, sample_user, "kroger_owner2", "owner2@example.com"
+        )
+        owner.oauth_token = "household-token"
+        owner.refresh_token = "household-refresh"
+        sample_household.kroger_user_id = owner.id
+        db_session.commit()
+        workflow = authenticated_client.application.config["kroger_workflow"]
+        monkeypatch.setattr(workflow, "ensure_valid_token", lambda user: "household-token")
+        monkeypatch.setattr(
+            workflow,
+            "handle_authentication",
+            lambda *a, **k: pytest.fail("member should not be sent to Kroger login"),
+        )
+        with authenticated_client.session_transaction() as sess:
+            sess["household_id"] = sample_household.id
+
+        response = authenticated_client.get("/authenticate")
+
+        assert response.status_code == 302
+        with authenticated_client.session_transaction() as sess:
+            assert sess["open_modal"] == "modal-zipcode"
+            assert sess["kroger_flow_user_id"] == owner.id
 
 
 @pytest.mark.integration
