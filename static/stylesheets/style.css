@@ -904,3 +904,5 @@ body.kb-open.has-tabbar { padding-bottom: 0; }
   .site-footer { padding: var(--space-6) 0; }
   .site-footer .container { justify-content: space-between; text-align: left; }
 }
+/* The tab bar is the page bottom on phones; Privacy is also linked from Profile */
+@media (max-width: 768px) { body.has-tabbar .site-footer { display: none; } }
