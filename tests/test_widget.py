@@ -40,9 +40,8 @@ def test_shows_seven_days_of_dinners(client, code, db_session, sample_household)
     db_session.commit()
     lines = _get(client, code).text.split("\n")
     days = [(today + timedelta(days=i)).strftime("%a") for i in range(7)]
-    assert lines[:7] == ["Today: Tacos", f"{days[1]}: –", f"{days[2]}: Soup + Bread", f"{days[3]}: –",
+    assert lines == ["Today: Tacos", f"{days[1]}: –", f"{days[2]}: Soup + Bread", f"{days[3]}: –",
                          f"{days[4]}: –", f"{days[5]}: –", f"{days[6]}: Pizza"]
-    assert len(lines) == 8 and lines[7].startswith("Updated ")
 
 
 def test_setup_file_replace_and_disconnect(authenticated_client, db_session, sample_household):

@@ -79,7 +79,7 @@ def _setup_file(household: Any, code: str) -> dict[str, Any]:
                         "repetitionInterval": REFRESH_MINUTES,
                         "responseHandling": quiet,
                         "codeOnSuccess": f"setVariable('{variable}', response.body);",
-                        # With no signal the last text stays, showing its time
+                        # With no signal the last text stays
                         "codeOnFailure": (
                             "if (response && response.statusCode === 401) {"
                             f" setVariable('{variable}', 'Disconnected. Set the widget"
@@ -126,12 +126,10 @@ def _widget_text(household_id: int) -> str:
     )
     for entry in entries:
         dinners[entry.date].append(entry.meal_name)
-    lines = [
+    return "\n".join(
         f"{'Today' if day == today else day.strftime('%a')}: {' + '.join(names) or '–'}"
         for day, names in dinners.items()
-    ]
-    lines.append(f"Updated {get_est_now().strftime('%I:%M %p').lstrip('0')}")
-    return "\n".join(lines)
+    )
 
 
 @widget_bp.route("/api/widget")
