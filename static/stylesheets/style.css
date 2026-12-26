@@ -669,9 +669,26 @@ body.kb-open.has-tabbar { padding-bottom: 0; }
 .auth-links { display: flex; justify-content: flex-end; margin: calc(var(--space-2) * -1) 0 var(--space-2); font-size: var(--text-sm); }
 .auth-links a { padding: var(--space-2) 0; }
 
+/* Sign-up pitch: below the login card on phones, beside it on desktop */
+.auth-pitch { width: 100%; max-width: 420px; padding: var(--space-4) var(--space-1); }
+.auth-pitch h2 { font-size: 1.5rem; line-height: 1.25; margin: 0 0 var(--space-2); }
+.auth-pitch-lead { margin: 0 0 var(--space-5); color: var(--gray-600); }
+.auth-pitch-list { list-style: none; margin: 0 0 var(--space-6); padding: 0; display: grid; gap: var(--space-4); }
+.auth-pitch-list li { display: flex; gap: var(--space-3); margin: 0; }
+.auth-pitch-list li > i { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--radius-lg); background: var(--brand-soft); color: var(--brand); }
+.auth-pitch-list strong { display: block; color: var(--gray-900); }
+.auth-pitch-list span { color: var(--gray-600); font-size: var(--text-sm); }
+.auth-pitch .btn { width: 100%; min-height: 48px; }
+
 @media (min-width: 481px) {
   .auth-wrap { gap: var(--space-6); padding-top: var(--space-8); }
   .auth-card { padding: var(--space-8); border-radius: var(--radius-2xl); }
+}
+
+@media (min-width: 961px) {
+  .auth-wrap:has(.auth-pitch) { align-items: center; gap: var(--space-16); }
+  .auth-pitch h2 { font-size: var(--text-3xl); }
+  .auth-pitch .btn { width: auto; }
 }
 
 /* -----------------------------------

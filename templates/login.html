@@ -18,5 +18,31 @@
 			<p>New to Auto Cart? <a href="/register">Create an account</a></p>
 		</div>
 	</div>
+	{# Alexa account linking reuses this page; those visitors already have an account #}
+	{% if request.endpoint == 'auth.login' %}
+	<section class="auth-pitch" aria-labelledby="auth-pitch-title">
+		<h2 id="auth-pitch-title">From recipe to grocery cart, without the retyping</h2>
+		<p class="auth-pitch-lead">Auto Cart keeps your household's recipes, meal plan, and shopping list in one place.</p>
+		<ul class="auth-pitch-list">
+			<li>
+				<i class="fas fa-link" aria-hidden="true"></i>
+				<div><strong>Save recipes from a link</strong><span>Paste a URL and AI pulls in the ingredients for you.</span></div>
+			</li>
+			<li>
+				<i class="fas fa-calendar-alt" aria-hidden="true"></i>
+				<div><strong>Plan the week together</strong><span>Choose the meals, decide who's cooking, and share it all with your household.</span></div>
+			</li>
+			<li>
+				<i class="fas fa-list-check" aria-hidden="true"></i>
+				<div><strong>Get one combined list</strong><span>1 cup of milk here and 2 cups there becomes 3 cups on your list.</span></div>
+			</li>
+			<li>
+				<i class="fas fa-shopping-cart" aria-hidden="true"></i>
+				<div><strong>Send it to Kroger</strong><span>Connect your account and fill your pickup or delivery cart in one click.</span></div>
+			</li>
+		</ul>
+		<a class="btn btn-secondary" href="{{ url_for('auth.register') }}">Create a free account</a>
+	</section>
+	{% endif %}
 </div>
 {% endblock %}
