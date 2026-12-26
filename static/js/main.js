@@ -373,6 +373,117 @@ const RecipeManager = {
 };
 
 // ============================================================================
+// WHIMSY (the playful bits shared with Nest Notes)
+// ============================================================================
+
+const Whimsy = {
+    COLORS: ['#0b5cad', '#f0661c', '#ff5e7e', '#ffd43b', '#51cf66', '#339af0', '#845ef7'],
+    FOODS: ['🍋', '🥕', '🍓', '🥑', '🧀', '🍞', '🥦', '🍪'],
+    FORTUNES: [
+        'A perfectly ripe avocado is in your future. 🥑',
+        'You will pick the fastest checkout line. 🛒',
+        'Someone else will do the dishes tonight. 🫧',
+        'Leftovers will taste even better tomorrow. 🍲',
+        'You already have garlic. You always have garlic. 🧄',
+        'A tiny snack is a perfectly good plan. 🍪'
+    ],
+    CELEBRATE_KEY: 'celebrateListDone',
+
+    random(min, max) { return min + Math.random() * (max - min); },
+    pick(items) { return items[Math.floor(Math.random() * items.length)]; },
+    reducedMotion() { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; },
+
+    toast(message) {
+        let toast = document.querySelector('.fx-toast');
+        if (!toast) {
+            toast = document.createElement('output');
+            toast.className = 'fx-toast';
+            document.body.append(toast);
+            toast.getBoundingClientRect(); // lets the first toast fade in too
+        }
+        toast.textContent = message;
+        toast.classList.add('show');
+        clearTimeout(this.toastTimer);
+        this.toastTimer = setTimeout(() => toast.classList.remove('show'), 2800);
+    },
+
+    /** Add one effect element, animate it, then clean it up. */
+    launch(className, x, y, keyframes, options, content = '') {
+        let layer = document.querySelector('.fx-layer');
+        if (!layer) {
+            layer = document.createElement('div');
+            layer.className = 'fx-layer';
+            layer.setAttribute('aria-hidden', 'true');
+            document.body.append(layer);
+        }
+        const piece = document.createElement('span');
+        piece.className = `fx ${className}`;
+        piece.textContent = content;
+        piece.style.left = `${x}px`;
+        piece.style.top = `${y}px`;
+        layer.append(piece);
+        piece.animate(keyframes, { fill: 'both', ...options }).finished
+            .catch(() => {})
+            .finally(() => piece.remove());
+        return piece;
+    },
+
+    confetti(x = window.innerWidth / 2, y = window.innerHeight / 2) {
+        for (let i = 0; i < 70; i++) {
+            const dx = this.random(-260, 260);
+            const spin = this.random(-720, 720);
+            const piece = this.launch('fx-confetti', x, y, [
+                { transform: 'translate(-50%, -50%) rotate(0deg)', opacity: 1 },
+                { transform: `translate(${dx * 0.55}px, ${-this.random(120, 280)}px) rotate(${spin / 2}deg)`, opacity: 1, offset: 0.35 },
+                { transform: `translate(${dx}px, ${this.random(320, 560)}px) rotate(${spin}deg)`, opacity: 0 }
+            ], { duration: this.random(1500, 2400), easing: 'cubic-bezier(.2,.7,.4,1)' });
+            piece.style.background = this.pick(this.COLORS);
+        }
+    },
+
+    groceryRain() {
+        for (let i = 0; i < 28; i++) {
+            const sway = this.random(-60, 60);
+            this.launch('fx-emoji', this.random(0, window.innerWidth), -40, [
+                { transform: 'translateY(0) rotate(0deg)' },
+                { transform: `translate(${sway}px, ${window.innerHeight + 80}px) rotate(${this.random(-90, 90)}deg)` }
+            ], { duration: this.random(2200, 3800), delay: this.random(0, 900), easing: 'ease-in' }, this.pick(this.FOODS));
+        }
+    },
+
+    surprise(button) {
+        const fortune = () => this.toast(`🔮 ${this.pick(this.FORTUNES)}`);
+        if (this.reducedMotion()) { fortune(); return; }
+        const rect = button.getBoundingClientRect();
+        this.pick([
+            () => { this.confetti(rect.left + rect.width / 2, rect.top); this.toast('Woohoo! 🎉'); },
+            () => { this.groceryRain(); this.toast("It's raining groceries! ☔"); },
+            fortune
+        ])();
+    },
+
+    /** Shopping mode reloads after each tick, so the party waits for the next page. */
+    queueListDone() {
+        try { sessionStorage.setItem(this.CELEBRATE_KEY, '1'); } catch (e) { /* storage blocked: no confetti */ }
+    },
+
+    init() {
+        const button = document.getElementById('surprise-btn');
+        if (button) button.addEventListener('click', () => this.surprise(button));
+
+        let listDone = false;
+        try {
+            listDone = sessionStorage.getItem(this.CELEBRATE_KEY) === '1';
+            sessionStorage.removeItem(this.CELEBRATE_KEY);
+        } catch (e) { /* storage blocked */ }
+        if (listDone) {
+            if (!this.reducedMotion()) this.confetti();
+            this.toast('Everything is in the cart! 🎉');
+        }
+    }
+};
+
+// ============================================================================
 // APPLICATION INITIALIZATION
 // ============================================================================
 
@@ -382,6 +493,7 @@ const RecipeManager = {
 document.addEventListener('DOMContentLoaded', () => {
     // Initialize modal manager
     ModalManager.init();
+    Whimsy.init();
 
     // Recipe extraction button
     const extractBtn = document.getElementById('extract-ai-btn');

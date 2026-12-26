@@ -94,8 +94,8 @@
 
 				{% if not recipes %}
 				<div class="empty-state">
-					<i class="fas fa-utensils"></i>
-					<p>No recipes yet. Add your first one to get started.</p>
+					<span class="empty-emoji" aria-hidden="true">🍳</span>
+					<p>No recipes yet. Add your first one to get cooking.</p>
 				</div>
 				{% endif %}
 			</div>
@@ -341,15 +341,15 @@
 
 				{% if not g.grocery_list.recipe_ingredients %}
 				<li class="empty-state">
-					<i class="fas fa-basket-shopping"></i>
-					<p>This list is empty. Tick some recipes and hit <strong>Update Pantry List</strong>, or add an item below.</p>
+					<span class="empty-emoji" aria-hidden="true">🧺</span>
+					<p>This basket is feeling light. Tick some recipes and hit <strong>Update Pantry List</strong>, or add an item below.</p>
 				</li>
 				{% endif %}
 			</ul>
 			{% else %}
 			<!-- No pantry list exists -->
 			<div class="empty-state">
-				<i class="fas fa-list"></i>
+				<span class="empty-emoji" aria-hidden="true">📝</span>
 				<p>No pantry list yet. Create one with <strong>New</strong> to get started.</p>
 			</div>
 			{% endif %}

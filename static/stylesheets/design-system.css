@@ -76,6 +76,19 @@
   --error-border-hover: #fca5a5;
   --info: var(--brand);
 
+  /* Shared whimsy. Nest Notes (index.html) uses these tokens and the
+     brand, neutral, radius and shadow tokens above: change them in both apps. */
+  --rainbow: linear-gradient(90deg, #ff5e7e, #ff9f43, #ffd43b, #51cf66, #339af0, #845ef7, #f06595);
+  --rainbow-wheel: conic-gradient(#ff5e7e, #ff9f43, #ffd43b, #51cf66, #339af0, #845ef7, #f06595, #ff5e7e);
+  --sparkle: #f0ad55;
+  --day-1: #e11d48;          /* Monday */
+  --day-2: #c2410c;
+  --day-3: #a16207;
+  --day-4: #15803d;
+  --day-5: #0b5cad;
+  --day-6: #6d28d9;
+  --day-7: #be185d;
+
   /* Legacy aliases (admin pages, inline styles, older templates) */
   --primary-blue: var(--brand);
   --primary-blue-light: #3b82c4;
@@ -214,6 +227,15 @@
     --error-border-hover: #97404a;
 
     --primary-blue-light: #4a8fd4;
+
+    --sparkle: #ffc94d;
+    --day-1: #fb7185;
+    --day-2: #fdba74;
+    --day-3: #fde047;
+    --day-4: #86efac;
+    --day-5: #7dd3fc;
+    --day-6: #c4b5fd;
+    --day-7: #f9a8d4;
 
     --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.3);
     --shadow-sm: 0 1px 3px rgb(0 0 0 / 0.35);
@@ -1014,6 +1036,12 @@ input[type="checkbox"], input[type="radio"] { width: 18px; height: 18px; margin:
   margin-bottom: var(--space-1);
 }
 .empty-state p { margin: 0; color: inherit; max-width: 34ch; }
+.empty-emoji {
+  width: 48px; height: 48px; display: grid; place-items: center;
+  border-radius: 14px; background: var(--brand-soft); font-size: 1.5rem; line-height: 1;
+  margin-bottom: var(--space-1);
+}
+.empty-state:hover .empty-emoji { animation: wiggle 500ms ease-in-out; }
 
 /* -----------------------------------
    9. TABLES & LISTS

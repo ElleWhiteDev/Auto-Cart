@@ -66,11 +66,11 @@
 		/>
 
 		<!-- Our Design System -->
-		<link rel="stylesheet" href="/static/stylesheets/design-system.css?v=12" />
-		<link rel="stylesheet" href="/static/stylesheets/style.css?v=19" />
+		<link rel="stylesheet" href="/static/stylesheets/design-system.css?v=13" />
+		<link rel="stylesheet" href="/static/stylesheets/style.css?v=20" />
 
 		<!-- JavaScript -->
-		<script src="/static/js/main.js?v=5" defer></script>
+		<script src="/static/js/main.js?v=6" defer></script>
 
 		<!-- Landing page preference redirect (runs once per session) -->
 		{% if g.user and not open_modal %}
@@ -94,7 +94,7 @@
 			<div class="container">
 				<div class="navbar-row">
 					<a href="{{url_for('main.homepage')}}" class="navbar-brand">
-						<span class="brand-mark"><i class="fas fa-shopping-cart"></i></span>Auto Cart
+						<span class="brand-mark"><i class="fas fa-shopping-cart"></i></span><span class="brand-word">Auto Cart</span>
 					</a>
 					<button type="button" class="nav-toggle" id="nav-toggle" aria-label="Toggle navigation" aria-controls="nav-menu" aria-expanded="false">
 						<i class="fas fa-bars"></i>
@@ -160,6 +160,7 @@
 		<footer class="site-footer">
 			<div class="container">
 				<span class="footer-brand"><i class="fas fa-shopping-cart"></i> Auto Cart</span>
+				<button type="button" class="surprise-btn" id="surprise-btn" title="Surprise me" aria-label="Surprise me"><span aria-hidden="true">🥕</span></button>
 				<p>&copy; {{ current_year }} &middot; site by <a href="https://ellewhite.dev" target="_blank" rel="noopener noreferrer">ellewhite.dev</a> &middot; <a href="{{ url_for('main.privacy') }}">Privacy</a></p>
 			</div>
 		</footer>

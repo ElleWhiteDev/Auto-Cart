@@ -30,7 +30,7 @@
 					<span><strong>{{ checked_items }}</strong> of {{ total_items }} items</span>
 				</div>
 				<div class="progress" role="progressbar" aria-valuenow="{{ checked_items }}" aria-valuemin="0" aria-valuemax="{{ total_items }}" aria-label="Items checked off">
-					<div class="progress-bar" style="width: {% if total_items > 0 %}{{ (checked_items / total_items * 100)|int }}{% else %}0{% endif %}%"></div>
+					<div class="progress-bar{% if total_items > 0 and checked_items == total_items %} is-complete{% endif %}" style="width: {% if total_items > 0 %}{{ (checked_items / total_items * 100)|int }}{% else %}0{% endif %}%"></div>
 				</div>
 			</div>
 
@@ -89,8 +89,8 @@
 		</div>
 		{% else %}
 		<div class="empty-state">
-			<i class="fas fa-inbox"></i>
-			<p>No items in this list.</p>
+			<span class="empty-emoji" aria-hidden="true">🧺</span>
+			<p>Nothing to shop for yet. Add recipes or items to your pantry list first.</p>
 		</div>
 		{% endif %}
 	</div>
@@ -235,6 +235,11 @@
 						item.classList.add('checked');
 					} else {
 						item.classList.remove('checked');
+					}
+
+					const boxes = [...document.querySelectorAll('.item-checkbox')];
+					if (data.is_checked && boxes.every(box => box.checked)) {
+						Whimsy.queueListDone();
 					}
 
 					// Reload to update progress
