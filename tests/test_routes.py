@@ -1163,6 +1163,7 @@ class TestKrogerRoutes:
 
         with authenticated_client.session_transaction() as sess:
             sess["household_id"] = sample_household.id
+            sess["products_for_cart"] = [{"upc": "000111222333", "quantity": 1}]
 
         response = authenticated_client.get("/send-to-cart", follow_redirects=True)
 
@@ -1227,6 +1228,7 @@ class TestKrogerRoutes:
 
         with authenticated_client.session_transaction() as sess:
             sess["household_id"] = sample_household.id
+            sess["products_for_cart"] = [{"upc": "000111222333", "quantity": 1}]
             sess["skipped_ingredients"] = ["1 unit eggs", "2 cups spinach"]
 
         response = authenticated_client.get(
@@ -1235,7 +1237,10 @@ class TestKrogerRoutes:
         )
 
         assert response.status_code == 302
-        assert response.headers["Location"] == "https://www.kroger.com/cart"
+        assert response.headers["Location"].endswith("/")
+        with authenticated_client.session_transaction() as sess:
+            assert sess["open_modal"] == "modal-kroger-sent"
+            assert sess["kroger_last_send"]["count"] == 1
         assert captured == {
             "recipient_ids": [second_user.id],
             "removed_exported_items": False,
@@ -1268,6 +1273,7 @@ class TestKrogerRoutes:
 
         with authenticated_client.session_transaction() as sess:
             sess["household_id"] = sample_household.id
+            sess["products_for_cart"] = [{"upc": "000111222333", "quantity": 1}]
             sess["selected_recipe_ids"] = ["recipe-1"]
             sess["skipped_ingredients"] = ["1 unit milk"]
             sess["skipped_grocery_list_item_ids"] = [milk_item.id]
@@ -1277,7 +1283,10 @@ class TestKrogerRoutes:
         )
 
         assert response.status_code == 302
-        assert response.headers["Location"] == "https://www.kroger.com/cart"
+        assert response.headers["Location"].endswith("/")
+        with authenticated_client.session_transaction() as sess:
+            assert sess["open_modal"] == "modal-kroger-sent"
+            assert sess["kroger_last_send"]["count"] == 1
 
         remaining_items = GroceryListItem.query.filter_by(
             grocery_list_id=sample_grocery_list.id
@@ -1315,6 +1324,7 @@ class TestKrogerRoutes:
 
         with authenticated_client.session_transaction() as sess:
             sess["household_id"] = sample_household.id
+            sess["products_for_cart"] = [{"upc": "000111222333", "quantity": 1}]
             sess["selected_recipe_ids"] = ["recipe-1"]
 
         response = authenticated_client.get(
@@ -1322,7 +1332,10 @@ class TestKrogerRoutes:
         )
 
         assert response.status_code == 302
-        assert response.headers["Location"] == "https://www.kroger.com/cart"
+        assert response.headers["Location"].endswith("/")
+        with authenticated_client.session_transaction() as sess:
+            assert sess["open_modal"] == "modal-kroger-sent"
+            assert sess["kroger_last_send"]["count"] == 1
         assert (
             GroceryListItem.query.filter_by(
                 grocery_list_id=sample_grocery_list.id
@@ -1377,7 +1390,10 @@ class TestKrogerRoutes:
         )
 
         assert response.status_code == 302
-        assert response.headers["Location"] == "https://www.kroger.com/cart"
+        assert response.headers["Location"].endswith("/")
+        with authenticated_client.session_transaction() as sess:
+            assert sess["open_modal"] == "modal-kroger-sent"
+            assert sess["kroger_last_send"]["count"] == 1
 
         remaining_items = GroceryListItem.query.filter_by(
             grocery_list_id=sample_grocery_list.id
@@ -1528,6 +1544,188 @@ class TestKrogerRoutes:
             assert sess["open_modal"] == "modal-zipcode"
             assert sess["kroger_flow_user_id"] == owner.id
 
+
+    # --- Send-to-cart: account choice, confirmation, empty carts, retries ---
+
+    def _two_kroger_accounts(self, db_session, sample_household, sample_user):
+        """Household account belongs to another member; the sender has their own too."""
+        owner = self._add_household_member(
+            db_session, sample_household, sample_user, "kroger_owner3", "owner3@example.com"
+        )
+        owner.oauth_token, owner.refresh_token = "household-token", "household-refresh"
+        sample_user.oauth_token, sample_user.refresh_token = "member-token", "member-refresh"
+        sample_household.kroger_user_id = owner.id
+        db_session.commit()
+        return owner
+
+    def _send(self, client, sample_household, query, monkeypatch, tokens):
+        workflow = client.application.config["kroger_workflow"]
+        monkeypatch.setattr(workflow, "ensure_valid_token", lambda user: tokens.get(user.id))
+        sent = {}
+
+        def fake_send(token):
+            sent["token"] = token
+            return True
+
+        monkeypatch.setattr(workflow, "handle_send_to_cart", fake_send)
+        with client.session_transaction() as sess:
+            sess["household_id"] = sample_household.id
+            sess["products_for_cart"] = [{"upc": "000111222333", "quantity": 2}]
+            sess["location_id"] = "loc-1"
+            sess["stores"] = [["1 Main St", "Lexington", "loc-1"]]
+        response = client.get(f"/send-to-cart?confirmed=true{query}", follow_redirects=False)
+        return response, sent
+
+    def test_send_to_cart_defaults_to_household_account(
+        self, authenticated_client, db_session, sample_household, sample_user, monkeypatch
+    ):
+        owner = self._two_kroger_accounts(db_session, sample_household, sample_user)
+        response, sent = self._send(
+            authenticated_client, sample_household, "", monkeypatch,
+            {owner.id: "household-token", sample_user.id: "member-token"},
+        )
+
+        assert response.headers["Location"].endswith("/")
+        assert sent["token"] == "household-token"
+        with authenticated_client.session_transaction() as sess:
+            assert sess["open_modal"] == "modal-kroger-sent"
+            assert sess["kroger_last_send"] == {
+                "count": 2,
+                "account_label": "kroger_owner3's Kroger account",
+                "account_owner": "kroger_owner3",
+                "is_self": False,
+                "store": "1 Main St, Lexington",
+                "repeat": False,
+            }
+
+        page = authenticated_client.get("/?direct=1")
+        assert b"Sent to Kroger" in page.data
+        assert b"kroger_owner3&#39;s Kroger account" in page.data
+        assert b"If Kroger asks for a store, choose 1 Main St, Lexington" in page.data
+
+    def test_send_to_cart_can_use_senders_own_account(
+        self, authenticated_client, db_session, sample_household, sample_user, monkeypatch
+    ):
+        owner = self._two_kroger_accounts(db_session, sample_household, sample_user)
+        response, sent = self._send(
+            authenticated_client, sample_household, "&kroger_account=me", monkeypatch,
+            {owner.id: "household-token", sample_user.id: "member-token"},
+        )
+
+        assert sent["token"] == "member-token"
+        with authenticated_client.session_transaction() as sess:
+            assert sess["kroger_last_send"]["account_label"] == "your Kroger account"
+            assert sess["kroger_last_send"]["is_self"] is True
+
+    def test_confirm_step_offers_account_choice(
+        self, authenticated_client, db_session, sample_household, sample_user
+    ):
+        self._two_kroger_accounts(db_session, sample_household, sample_user)
+        with authenticated_client.session_transaction() as sess:
+            sess["household_id"] = sample_household.id
+            sess["products_for_cart"] = [{"upc": "000111222333", "quantity": 1}]
+
+        response = authenticated_client.get("/send-to-cart", follow_redirects=True)
+
+        assert b'name="kroger_account" value="household" checked' in response.data
+        assert b'name="kroger_account" value="me"' in response.data
+        assert b"kroger_owner3&#39;s Kroger account" in response.data
+
+    def test_expired_household_account_offers_senders_own_account(
+        self, authenticated_client, db_session, sample_household, sample_user, monkeypatch
+    ):
+        owner = self._two_kroger_accounts(db_session, sample_household, sample_user)
+        response, sent = self._send(
+            authenticated_client, sample_household, "", monkeypatch,
+            {owner.id: None, sample_user.id: "member-token"},
+        )
+
+        assert sent == {}
+        with authenticated_client.session_transaction() as sess:
+            prompt = sess["kroger_recovery_prompt"]
+            assert prompt["title"] == "kroger_owner3's Kroger connection has expired"
+            assert prompt["primary_label"] == "Send to my Kroger account"
+            assert "kroger_account=me" in sess["kroger_post_auth_redirect"]
+            assert sess["products_for_cart"]  # picks kept
+
+    def test_send_after_already_sent_shows_confirmation_not_error(
+        self, authenticated_client, sample_household, monkeypatch
+    ):
+        """Back-button resubmits must not send an empty cart to Kroger."""
+        workflow = authenticated_client.application.config["kroger_workflow"]
+        monkeypatch.setattr(
+            workflow, "handle_send_to_cart",
+            lambda token: pytest.fail("an empty cart must not be sent to Kroger"),
+        )
+        with authenticated_client.session_transaction() as sess:
+            sess["household_id"] = sample_household.id
+            sess["kroger_last_send"] = {
+                "count": 2, "account_label": "your Kroger account", "account_owner": "testuser",
+                "is_self": True, "store": None, "repeat": False,
+            }
+            sess["kroger_recovery_prompt"] = {"title": "We couldn't send your cart to Kroger"}
+
+        response = authenticated_client.get("/send-to-cart?confirmed=true", follow_redirects=True)
+
+        assert b"Already sent to Kroger" in response.data
+        assert b"We couldn&#39;t send your cart to Kroger" not in response.data
+
+    def test_send_with_nothing_picked_explains_instead_of_failing(
+        self, authenticated_client, sample_household, monkeypatch
+    ):
+        workflow = authenticated_client.application.config["kroger_workflow"]
+        monkeypatch.setattr(
+            workflow, "handle_send_to_cart",
+            lambda token: pytest.fail("an empty cart must not be sent to Kroger"),
+        )
+        with authenticated_client.session_transaction() as sess:
+            sess["household_id"] = sample_household.id
+
+        response = authenticated_client.get("/send-to-cart?confirmed=true", follow_redirects=True)
+
+        assert b"No products were picked" in response.data
+
+    def test_add_items_to_cart_retries_kroger_server_errors(self, authenticated_client, monkeypatch):
+        from kroger import KrogerAPIService
+        import kroger as kroger_module
+
+        statuses = iter([500, 502, 204])
+        calls = []
+
+        class FakeResponse:
+            def __init__(self, status):
+                self.status_code, self.text = status, ""
+
+        def fake_put(*args, **kwargs):
+            calls.append(1)
+            return FakeResponse(next(statuses))
+
+        monkeypatch.setattr(kroger_module.requests, "put", fake_put)
+        monkeypatch.setattr(kroger_module.time, "sleep", lambda s: None)
+        service = KrogerAPIService("id", "secret")
+
+        with authenticated_client.application.test_request_context():
+            assert service.add_items_to_cart([{"upc": "1", "quantity": 1}], "tok") is True
+        assert len(calls) == 3
+
+    def test_add_items_to_cart_does_not_retry_read_timeout(self, authenticated_client, monkeypatch):
+        """A timed-out add may have gone through; retrying could double quantities."""
+        from kroger import KrogerAPIService
+        import kroger as kroger_module
+
+        calls = []
+
+        def fake_put(*args, **kwargs):
+            calls.append(1)
+            raise kroger_module.requests.exceptions.ReadTimeout("slow")
+
+        monkeypatch.setattr(kroger_module.requests, "put", fake_put)
+        monkeypatch.setattr(kroger_module.time, "sleep", lambda s: None)
+        service = KrogerAPIService("id", "secret")
+
+        with authenticated_client.application.test_request_context():
+            assert service.add_items_to_cart([{"upc": "1", "quantity": 1}], "tok") is False
+        assert len(calls) == 1
 
 @pytest.mark.integration
 class TestUtilityRoutes:

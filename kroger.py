@@ -2,6 +2,7 @@
 
 import requests
 import json
+import time
 import base64
 from typing import Optional, Dict, Any, List, Tuple
 from urllib.parse import urlencode
@@ -225,19 +226,45 @@ class KrogerAPIService:
         data = json.dumps({"items": prepared_items})
         logger.debug(f"Request data: {data}")
 
-        response = self._make_request("PUT", url, headers, data)
+        # Kroger's cart endpoint intermittently returns 5xx; retrying usually
+        # succeeds. Read timeouts are NOT retried: Kroger may have processed the
+        # add, and cart/add is additive, so a retry could double quantities.
+        # 3 attempts x 7s + backoff stays under gunicorn's 30s worker timeout.
+        attempts = 3
+        for attempt in range(1, attempts + 1):
+            try:
+                response = requests.put(url, headers=headers, data=data, timeout=7)
+            except requests.exceptions.ReadTimeout as e:
+                logger.error(f"Kroger cart add timed out (not retried): {e}")
+                return False
+            except requests.exceptions.ConnectionError as e:
+                logger.warning(f"Kroger cart add connection failed (attempt {attempt}/{attempts}): {e}")
+                if attempt < attempts:
+                    time.sleep(0.75 * attempt)
+                    continue
+                return False
+            except requests.exceptions.RequestException as e:
+                logger.error(f"Kroger cart add request failed: {e}", exc_info=True)
+                return False
 
-        if response:
-            logger.debug(f"Response status: {response.status_code}")
-            logger.debug(f"Response text: {response.text}")
+            if 200 <= response.status_code < 300:
+                logger.info(f"Successfully added items to cart (attempt {attempt})")
+                return True
 
-        if response and 200 <= response.status_code < 300:
-            logger.info("Successfully added items to cart")
-            return True
+            if response.status_code >= 500 and attempt < attempts:
+                logger.warning(
+                    f"Kroger cart add returned {response.status_code} "
+                    f"(attempt {attempt}/{attempts}); retrying"
+                )
+                time.sleep(0.75 * attempt)
+                continue
 
-        logger.error(
-            f"Failed to add items to cart (status code: {response.status_code if response else 'No response'})"
-        )
+            logger.error(
+                f"Failed to add items to cart (status code: {response.status_code}): "
+                f"{response.text[:300]}"
+            )
+            return False
+
         return False
 
 
@@ -623,6 +650,10 @@ class KrogerWorkflow:
                 items.append({"quantity": 1, "upc": product, "modality": "PICKUP"})
 
         logger.debug(f"Items to send: {items}")
+
+        if not items:
+            logger.warning("Refusing to send an empty cart to Kroger")
+            return False
 
         success = self.kroger_service.add_items_to_cart(items, token, location_id)
         logger.info(f"Add to cart success: {success}")

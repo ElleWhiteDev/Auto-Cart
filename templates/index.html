@@ -657,6 +657,31 @@
 			{% endif %}
 				<form method="GET" action="{{ url_for('kroger.kroger_send_to_cart') }}" class="modal-form">
 					<input type="hidden" name="confirmed" value="true" />
+					{% set ka = kroger_send_accounts() %}
+					<div class="toolbar-label">Send to</div>
+					{% if ka.can_choose %}
+					<div class="check-list" style="margin-bottom: var(--space-4);">
+						<label class="check-row">
+							<input type="radio" name="kroger_account" value="household" checked />
+							<span>
+								<strong>{{ ka.household_label }}</strong>
+								<small>The household's account, set in Household Settings</small>
+							</span>
+						</label>
+						<label class="check-row">
+							<input type="radio" name="kroger_account" value="me" />
+							<span>
+								<strong>Your Kroger account</strong>
+								<small>The Kroger account you connected, {{ g.user.username }}</small>
+							</span>
+						</label>
+					</div>
+					{% else %}
+					<div class="callout callout-info">
+						<i class="fas fa-user-check"></i>
+						Items go to <strong>{{ ka.household_label }}</strong>. To see them, open Kroger signed in to that account.
+					</div>
+					{% endif %}
 					<div class="check-list">
 						<label class="check-row">
 							<input type="checkbox" name="remove_added" value="true" />
@@ -703,6 +728,48 @@
 		</div>
 	</div>
 </div>
+
+<!-- Kroger cart sent -->
+{% set sent = session.get('kroger_last_send') %}
+{% if sent %}
+<div class="modal-container" id="modal-kroger-sent">
+	<div class="my-modal" style="max-width: 480px;">
+		<div class="modal-header">
+			<a href="#modal-closed" class="close-modal" aria-label="Close">&times;</a>
+			<h2 class="modal-title"><i class="fas fa-circle-check"></i>{% if sent.repeat %}Already sent to Kroger{% else %}Sent to Kroger{% endif %}</h2>
+			<p class="modal-description">
+				{{ sent.count }} item{{ '' if sent.count == 1 else 's' }} {{ 'went' if sent.repeat else 'added' }} to <strong>{{ sent.account_label }}</strong>.
+			</p>
+		</div>
+		<div class="modal-body">
+			<div class="check-list">
+				<div class="check-row" style="cursor: default;">
+					<i class="fas fa-user-check text-primary" style="margin-top: 3px;"></i>
+					<span>
+						<strong>Open Kroger signed in to {{ 'your account' if sent.is_self else sent.account_owner ~ "'s account" }}</strong>
+						<small>The cart belongs to that Kroger account. Signed in as someone else, it will look empty.</small>
+					</span>
+				</div>
+				{% if sent.store %}
+				<div class="check-row" style="cursor: default;">
+					<i class="fas fa-store text-primary" style="margin-top: 3px;"></i>
+					<span>
+						<strong>If Kroger asks for a store, choose {{ sent.store }}</strong>
+						<small>Kroger uses the store saved in the account, not the one picked here. Saving it once in the Kroger app stops the question.</small>
+					</span>
+				</div>
+				{% endif %}
+			</div>
+			<div class="modal-actions">
+				<a href="#modal-closed" class="btn btn-outline">Done</a>
+				<a href="https://www.kroger.com/cart" target="_blank" rel="noopener" class="btn btn-accent">
+					<i class="fas fa-arrow-up-right-from-square"></i>Open Kroger cart
+				</a>
+			</div>
+		</div>
+	</div>
+</div>
+{% endif %}
 
 <!-- Email Modal -->
 <div id="email-modal" class="modal-container">

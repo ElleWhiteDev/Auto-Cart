@@ -101,7 +101,60 @@ def _zip_error(message: str, zipcode: str = "") -> Response:
     return redirect(url_for("main.homepage"))
 
 
-def _build_send_to_cart_resume_url() -> str:
+def _requested_kroger_account() -> str:
+    """Which Kroger account the sender chose: the household's ("household") or their own ("me")."""
+    choice = request.args.get("kroger_account", "household")
+    return choice if choice in ("household", "me") else "household"
+
+
+def _send_target_user(choice: str) -> Optional[User]:
+    """The account a cart will be sent to for the given choice."""
+    return g.user if choice == "me" else _get_household_kroger_user()
+
+
+def _account_label(user: Optional[User]) -> str:
+    """Human-readable name for a Kroger account, from the viewer's point of view."""
+    if not user:
+        return "the household's Kroger account"
+    if g.user and user.id == g.user.id:
+        return "your Kroger account"
+    return f"{user.username}'s Kroger account"
+
+
+def _selected_store_address() -> Optional[str]:
+    """Address of the store picked in this flow, if it's still in the session."""
+    location_id = session.get("location_id")
+    for store in session.get("stores") or []:
+        address, city, store_id = store
+        if store_id == location_id:
+            return f"{address}, {city}"
+    return None
+
+
+def _kroger_send_accounts() -> dict:
+    """Options for the 'Send to' choice on the confirm step."""
+    household_user = _get_household_kroger_user()
+    can_choose = bool(
+        g.user
+        and household_user
+        and household_user.id != g.user.id
+        and g.user.oauth_token
+    )
+    return {
+        "household_label": _account_label(household_user),
+        "household_owner": household_user.username if household_user else None,
+        "household_is_self": bool(household_user and g.user and household_user.id == g.user.id),
+        "can_choose": can_choose,
+    }
+
+
+@kroger_bp.app_context_processor
+def _inject_kroger_send_accounts() -> dict:
+    # Exposed as a function so the query only runs when a template asks for it
+    return {"kroger_send_accounts": _kroger_send_accounts}
+
+
+def _build_send_to_cart_resume_url(kroger_account: Optional[str] = None) -> str:
     """Build the send-to-cart URL that should be resumed after auth."""
     route_values = {}
     if request.args.get("confirmed"):
@@ -117,6 +170,9 @@ def _build_send_to_cart_resume_url() -> str:
         route_values["email_recipient_ids"] = recipient_ids
     if request.args.get("include_grocery_list"):
         route_values["include_grocery_list"] = "true"
+    account = kroger_account or request.args.get("kroger_account")
+    if account in ("household", "me"):
+        route_values["kroger_account"] = account
     return url_for("kroger.kroger_send_to_cart", **route_values)
 
 
@@ -404,6 +460,7 @@ def kroger_authenticate() -> Response:
         else:
             kroger_session_manager.clear_kroger_session_data()
             session.pop(KROGER_FLOW_USER_KEY, None)
+            session.pop("kroger_last_send", None)
 
             # A member doesn't need to log into Kroger when the household's
             # designated account still works.
@@ -651,9 +708,6 @@ def kroger_send_to_cart() -> Response:
     Returns:
         Redirect to homepage or skipped ingredients modal
     """
-    # Get household's Kroger user
-    kroger_user = _get_household_kroger_user()
-
     kroger_session_manager = current_app.config.get("kroger_session_manager")
     kroger_workflow = current_app.config.get("kroger_workflow")
 
@@ -668,28 +722,73 @@ def kroger_send_to_cart() -> Response:
         if recipient_id.isdigit()
     ]
     include_grocery_list = request.args.get("include_grocery_list") == "true"
+    account_choice = _requested_kroger_account()
 
     # Check if there are skipped ingredients
     skipped = kroger_session_manager.get_skipped_ingredients()
+    cart_products = kroger_session_manager.get_cart_products()
+
+    # Nothing to send: either these picks already went to Kroger (e.g. the
+    # user came back with the browser's Back button), or nothing was picked.
+    # Never call Kroger with an empty cart; it fails, and so would every retry.
+    if not cart_products:
+        session.pop("kroger_recovery_prompt", None)
+        session.pop("kroger_post_auth_redirect", None)
+        last_send = session.get("kroger_last_send")
+        if last_send:
+            last_send["repeat"] = True
+            session["kroger_last_send"] = last_send
+            session["open_modal"] = "modal-kroger-sent"
+            return redirect(url_for("main.homepage"))
+        _clear_kroger_flow_session(kroger_session_manager)
+        flash(
+            "No products were picked, so there was nothing to send to Kroger. "
+            "Start again and choose a product for at least one item.",
+            "warning",
+        )
+        return redirect(url_for("main.homepage"))
 
     # Always show the export summary before the final send.
     if not request.args.get("confirmed"):
         return _modal_redirect(url_for("main.homepage") + "#modal-skipped")
 
-    if not kroger_user or not kroger_user.oauth_token:
-        _queue_send_to_cart_reconnect_prompt(
-            "Your Kroger connection needs to be updated before we can send this cart. "
-            "Your selections are still saved."
-        )
+    kroger_user = _send_target_user(account_choice)
+    sending_for_someone_else = bool(kroger_user and kroger_user.id != g.user.id)
+    valid_token = (
+        kroger_workflow.ensure_valid_token(kroger_user)
+        if kroger_user and kroger_user.oauth_token
+        else None
+    )
+
+    if not valid_token:
+        if sending_for_someone_else:
+            # The member can't reconnect someone else's Kroger account; offer
+            # their own account instead (they'll be asked to connect if needed).
+            owner = kroger_user.username
+            session["kroger_post_auth_redirect"] = _build_send_to_cart_resume_url(
+                kroger_account="me"
+            )
+            _store_kroger_recovery_prompt(
+                f"{owner}'s Kroger connection has expired",
+                f"Ask {owner} to reconnect Kroger in Household Settings, or send this "
+                "cart to your own Kroger account. Your picks are saved.",
+                "Send to my Kroger account",
+                url_for("kroger.kroger_authenticate", resume="send-to-cart"),
+                "Household Settings",
+                url_for("main.household_settings"),
+            )
+        else:
+            _queue_send_to_cart_reconnect_prompt(
+                "Your Kroger connection expired before we could send your cart. "
+                "Reconnect to continue, and we’ll keep your current selections ready."
+            )
         return redirect(url_for("main.homepage"))
 
-    valid_token = kroger_workflow.ensure_valid_token(kroger_user)
-    if not valid_token:
-        _queue_send_to_cart_reconnect_prompt(
-            "Your Kroger connection expired before we could send your cart. "
-            "Reconnect to continue, and we’ll keep your current selections ready."
-        )
-        return redirect(url_for("main.homepage"))
+    # Capture what the confirmation needs before the flow state is cleared
+    sent_count = sum(
+        int(p.get("quantity", 1)) if isinstance(p, dict) else 1 for p in cart_products
+    )
+    store_address = _selected_store_address()
 
     success = kroger_workflow.handle_send_to_cart(valid_token)
     if success:
@@ -730,12 +829,22 @@ def kroger_send_to_cart() -> Response:
                     "danger",
                 )
         _clear_kroger_flow_session(kroger_session_manager)
-        return redirect("https://www.kroger.com/cart")
+        session["kroger_last_send"] = {
+            "count": sent_count,
+            "account_label": _account_label(kroger_user),
+            "account_owner": kroger_user.username,
+            "is_self": not sending_for_someone_else,
+            "store": store_address,
+            "repeat": False,
+        }
+        session["open_modal"] = "modal-kroger-sent"
+        return redirect(url_for("main.homepage"))
 
     session.pop("kroger_post_auth_redirect", None)
     _store_kroger_recovery_prompt(
         "We couldn't send your cart to Kroger",
-        "Your selections are still saved, so you can try again without starting over.",
+        "Kroger's servers had trouble adding your items. Your picks are saved, "
+        "so you can try again in a moment without starting over.",
         "Try Again",
         _build_send_to_cart_resume_url(),
     )
