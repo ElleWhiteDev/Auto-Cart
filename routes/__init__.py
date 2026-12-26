@@ -10,6 +10,7 @@ This package contains all route blueprints organized by functionality:
 - admin: Administrative functions
 - api: AJAX/API endpoints
 - homestead: API for Homestead, the family dashboard app
+- widget: Android home screen widget
 """
 
 from flask import Flask
@@ -22,6 +23,7 @@ from .kroger import kroger_bp
 from .admin import admin_bp
 from .api import api_bp
 from .homestead import homestead_bp
+from .widget import widget_bp
 
 
 def register_blueprints(app: Flask) -> None:
@@ -40,3 +42,4 @@ def register_blueprints(app: Flask) -> None:
     app.register_blueprint(admin_bp, url_prefix="/admin")
     app.register_blueprint(api_bp, url_prefix="/api")
     app.register_blueprint(homestead_bp)
+    app.register_blueprint(widget_bp)

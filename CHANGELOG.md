@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Android home screen widget with the next seven days of dinners, set up from Household Settings through the free HTTP Shortcuts app
 - Connection for Homestead, the family dashboard app: a code made in Household Settings lets it show and change that household's meals and pantry lists
 - More playful touches: a time-of-day greeting, kitchen chatter while recipes are read, a cart that rolls along the shopping progress bar, confetti for every dinner planned, a note when all seven are filled, and a friendly 404 page
 - Playful touches shared with Nest Notes: rainbow ribbon, logo sparkle, colored weekdays, stars in dark mode, a surprise button in the footer, and confetti when a shopping list is finished

@@ -289,6 +289,39 @@
 	</div>
 </div>
 
+<!-- Android Widget Section -->
+<div class="row mt-4">
+	<div class="col-12">
+		<div class="card">
+			<div class="card-header">
+				<h3 class="h5 mb-0"><i class="fas fa-mobile-screen"></i> Android widget</h3>
+			</div>
+			<div class="card-body">
+				<p>See the next seven days of dinners on your phone's home screen. On your Android phone:</p>
+				<ol>
+					<li>Install the free <a href="https://play.google.com/store/apps/details?id=ch.rmy.android.http_shortcuts" target="_blank" rel="noopener">HTTP Shortcuts</a> app.</li>
+					<li>Download the setup file below.</li>
+					<li>In HTTP Shortcuts, open the menu, choose Import / Export, then <strong>Import Data</strong>, and pick the file.</li>
+					<li>Tap <strong>Refresh Auto-Cart</strong> once to start the updates.</li>
+					<li>Add HTTP Shortcuts' <strong>Variable Widget</strong> to your home screen. For the global variable pick <strong>autocart_{{ household.id }}</strong>, and for "When clicked, run shortcut" pick <strong>Open Auto-Cart</strong>.</li>
+				</ol>
+				<p class="text-muted">It updates about every 30 minutes, and when you tap it. The setup file contains your own private code, which can only read what the widget shows. Delete the file once it's imported.</p>
+				{% if widget %}<p><strong>Set up</strong> on {{ widget.created_at.strftime('%B %d, %Y') }}. A new file replaces the old one.</p>{% endif %}
+				<div class="d-flex gap-2">
+					<form method="POST" action="{{ url_for('widget.connect') }}">
+						<button type="submit" class="btn btn-primary">Download setup file</button>
+					</form>
+					{% if widget %}
+					<form method="POST" action="{{ url_for('widget.disconnect') }}">
+						<button type="submit" class="btn btn-outline">Disconnect</button>
+					</form>
+					{% endif %}
+				</div>
+			</div>
+		</div>
+	</div>
+</div>
+
 <!-- 4. Kroger Integration Section -->
 <div class="row mt-4">
 	<div class="col-12">

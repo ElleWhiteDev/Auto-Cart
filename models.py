@@ -407,6 +407,24 @@ class HomesteadConnection(db.Model):
     __table_args__ = (db.UniqueConstraint("code_hash", name="unique_homestead_code"),)
 
 
+class WidgetConnection(db.Model):
+    """Lets one member's Android widget read the week's dinners. It can't
+    change anything."""
+
+    __tablename__ = "widget_connections"
+
+    household_id = db.Column(
+        db.Integer, db.ForeignKey("households.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id = db.Column(
+        db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    code_hash = db.Column(db.String(64), nullable=False)
+    created_at = db.Column(db.DateTime, nullable=False, default=get_est_now)
+
+    __table_args__ = (db.UniqueConstraint("code_hash", name="unique_widget_code"),)
+
+
 class HouseholdMember(db.Model):
     """Association between users and households with roles.
 

@@ -22,7 +22,7 @@ from werkzeug.wrappers import Response
 from flask_mail import Message
 
 from extensions import db, mail
-from models import User, Recipe, GroceryList, HomesteadConnection, Household, HouseholdMember, PantryStaple, RecipeTag
+from models import User, Recipe, GroceryList, HomesteadConnection, Household, HouseholdMember, PantryStaple, RecipeTag, WidgetConnection
 from forms import AddRecipeForm
 from routes.homestead import new_connection_code
 from utils import require_login, initialize_session_defaults, render_email
@@ -280,6 +280,7 @@ def household_settings() -> Union[str, Response]:
         kroger_user=kroger_user,
         is_owner=(g.household_member.role == "owner"),
         homestead=db.session.get(HomesteadConnection, g.household.id),
+        widget=db.session.get(WidgetConnection, (g.household.id, g.user.id)),
         user_households=user_households,
     )
 
