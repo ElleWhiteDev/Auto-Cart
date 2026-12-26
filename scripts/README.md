@@ -53,8 +53,7 @@ python scripts/script_name.py
 ### Making a User Admin
 
 ```bash
-python scripts/make_admin.py
-# Follow the prompts to enter username
+python scripts/make_admin.py <username>
 ```
 
 ### Sending Daily Summaries (Scheduled Task)

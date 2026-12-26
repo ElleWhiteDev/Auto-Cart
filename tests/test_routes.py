@@ -1750,6 +1750,16 @@ class TestKrogerRoutes:
         assert len(calls) == 1
 
 @pytest.mark.integration
+class TestAdminSetup:
+    def test_no_public_way_to_become_admin(self, client, db_session, sample_user):
+        """This page once made any account an admin without a login."""
+        assert client.get("/admin/setup-admin").status_code == 404
+        response = client.post("/admin/setup-admin", data={"email": sample_user.email})
+        assert response.status_code == 404
+        db_session.refresh(sample_user)
+        assert not sample_user.is_admin
+
+
 class TestUtilityRoutes:
     """Tests for utility routes and error handlers."""
 

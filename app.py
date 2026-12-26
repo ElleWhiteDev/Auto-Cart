@@ -10,7 +10,7 @@ from dotenv import load_dotenv
 # Load environment variables from .env file
 load_dotenv()
 
-from flask import Flask, session, g, request, render_template, flash, redirect, url_for
+from flask import Flask, session, g, request, render_template
 from flask_mail import Mail
 from logging_config import logger
 
@@ -123,43 +123,6 @@ app.add_template_filter(format_quantity, "format_quantity")
 def page_not_found(error):
     """Show a friendly page for missing URLs and records."""
     return render_template("404.html"), 404
-
-
-# Special admin routes (no auth required for emergency access)
-@app.route("/admin/setup-admin", methods=["GET", "POST"])
-def setup_admin():
-    """One-time setup to make a user an admin - NO AUTH REQUIRED for initial setup"""
-    if request.method == "GET":
-        return render_template("admin_setup.html")
-
-    try:
-        email = request.form.get("email")
-
-        if not email:
-            flash("❌ Email is required", "danger")
-            return redirect(url_for("setup_admin"))
-
-        logger.info(f"Looking for user with email: {email}")
-        # Case-insensitive email lookup
-        user = User.query.filter(db.func.lower(User.email) == email.lower()).first()
-
-        if not user:
-            flash(f"❌ No user found with email: {email}", "danger")
-            return redirect(url_for("setup_admin"))
-
-        # Make the user an admin
-        user.is_admin = True
-        db.session.commit()
-
-        logger.info(f"User {user.username} ({user.email}) is now an admin!")
-        flash(f"✅ User {user.username} ({user.email}) is now an admin!", "success")
-        return redirect(url_for("main.homepage"))
-
-    except Exception as e:
-        db.session.rollback()
-        logger.error(f"Admin setup error: {e}", exc_info=True)
-        flash(f"❌ Admin setup failed: {str(e)}", "danger")
-        return redirect(url_for("setup_admin"))
 
 
 @app.before_request

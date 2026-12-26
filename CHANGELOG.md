@@ -34,6 +34,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Updated README.md with testing instructions and coverage information
 - Enhanced requirements.txt with testing and code quality dependencies
 
+### Security
+- Removed the `/admin/setup-admin` page, which let anyone make any account an admin without logging in. Use `scripts/make_admin.py` instead.
+
 ### Fixed
 - Mobile pantry list editing UI
   - Compact input fields for mobile screens
