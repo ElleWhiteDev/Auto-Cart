@@ -16,6 +16,35 @@
 		<link rel="manifest" href="/static/manifest.json">
 		<meta name="theme-color" content="#ffffff">
 
+		<!-- Theme: runs before the stylesheets so dark mode never flashes white -->
+		<script>
+		(function() {
+			var systemDark = window.matchMedia('(prefers-color-scheme: dark)');
+
+			function getPref() {
+				try { return localStorage.getItem('theme') || 'system'; } catch (e) { return 'system'; }
+			}
+			function apply(pref) {
+				var dark = pref === 'dark' || (pref !== 'light' && systemDark.matches);
+				document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+				document.querySelector('meta[name="theme-color"]').content = dark ? '#151e2e' : '#ffffff';
+			}
+
+			window.AppTheme = {
+				get: getPref,
+				set: function(pref) {
+					try { localStorage.setItem('theme', pref); } catch (e) { /* storage blocked: applies to this page only */ }
+					apply(pref);
+				}
+			};
+
+			apply(getPref());
+			systemDark.addEventListener('change', function() { apply(getPref()); });
+			// Keep other open tabs in step
+			window.addEventListener('storage', function(e) { if (e.key === 'theme') apply(getPref()); });
+		})();
+		</script>
+
 		<!-- Bootstrap CSS (minimal usage) -->
 		<link
 			rel="stylesheet"
@@ -37,8 +66,8 @@
 		/>
 
 		<!-- Our Design System -->
-		<link rel="stylesheet" href="/static/stylesheets/design-system.css?v=11" />
-		<link rel="stylesheet" href="/static/stylesheets/style.css?v=16" />
+		<link rel="stylesheet" href="/static/stylesheets/design-system.css?v=12" />
+		<link rel="stylesheet" href="/static/stylesheets/style.css?v=17" />
 
 		<!-- JavaScript -->
 		<script src="/static/js/main.js?v=5" defer></script>

@@ -45,6 +45,20 @@
 
 		<div class="card">
 			<div class="card-header">
+				<i class="fas fa-moon"></i>Appearance
+			</div>
+			<div class="card-body">
+				<p class="text-sm">System follows your device's light or dark setting. Saved on this device only.</p>
+				<div class="segmented theme-picker" id="theme-picker" role="group" aria-label="Theme">
+					<button type="button" data-theme-choice="system" aria-pressed="false"><i class="fas fa-circle-half-stroke" aria-hidden="true"></i> System</button>
+					<button type="button" data-theme-choice="light" aria-pressed="false"><i class="fas fa-sun" aria-hidden="true"></i> Light</button>
+					<button type="button" data-theme-choice="dark" aria-pressed="false"><i class="fas fa-moon" aria-hidden="true"></i> Dark</button>
+				</div>
+			</div>
+		</div>
+
+		<div class="card">
+			<div class="card-header">
 				<i class="fas fa-house"></i>Default landing page
 			</div>
 			<div class="card-body">
@@ -172,6 +186,27 @@
     var saved = localStorage.getItem('defaultLandingPage') || 'home';
     var select = document.getElementById('defaultLandingPage');
     if (select) select.value = saved;
+})();
+
+// Theme picker: applies immediately, no save button
+(function() {
+    var buttons = document.querySelectorAll('#theme-picker button');
+
+    function showChoice(pref) {
+        buttons.forEach(function(b) {
+            var isActive = b.dataset.themeChoice === pref;
+            b.classList.toggle('active', isActive);
+            b.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+        });
+    }
+
+    buttons.forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            AppTheme.set(btn.dataset.themeChoice);
+            showChoice(btn.dataset.themeChoice);
+        });
+    });
+    showChoice(AppTheme.get());
 })();
 
 // Filter household recipe box by tag

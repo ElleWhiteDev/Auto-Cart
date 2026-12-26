@@ -95,7 +95,7 @@
 		border-style: solid;
 		border-radius: 4px !important;
 		box-sizing: border-box;
-		background: var(--white);
+		background: var(--surface);
 		cursor: pointer;
 		appearance: none;
 		-webkit-appearance: none;
@@ -108,7 +108,7 @@
 	}
 
 	.desktop-action-btn-delete {
-		border-color: #fecaca;
+		border-color: var(--error-border);
 		color: var(--error);
 	}
 
@@ -150,7 +150,7 @@
 
 	.meal-plan-table thead th.is-today { box-shadow: inset 0 -2px 0 var(--accent); }
 	.meal-plan-table thead th.is-today .day-name { color: var(--accent-strong); }
-	.meal-plan-table tbody td.is-today { background-color: #fffaf6 !important; }
+	.meal-plan-table tbody td.is-today { background-color: var(--accent-faint) !important; }
 
 	.day-name {
 		font-size: 0.75rem;
@@ -186,7 +186,7 @@
 
 	/* Multi-select styling */
 	#assigned_cook_ids {
-		background-color: white;
+		background-color: var(--surface);
 		border: 1px solid var(--gray-300);
 	}
 
@@ -197,7 +197,7 @@
 	}
 
 	#assigned_cook_ids option:checked {
-		background: linear-gradient(135deg, var(--primary-blue) 0%, var(--primary-blue-dark) 100%);
+		background: linear-gradient(135deg, var(--brand-solid) 0%, var(--brand-solid-hover) 100%);
 		color: white;
 		font-weight: 500;
 	}
@@ -226,7 +226,7 @@
 	}
 
 	.edit-cook-select option:checked {
-		background: linear-gradient(135deg, var(--primary-blue) 0%, var(--primary-blue-dark) 100%);
+		background: linear-gradient(135deg, var(--brand-solid) 0%, var(--brand-solid-hover) 100%);
 		color: white;
 		font-weight: 500;
 	}
@@ -261,7 +261,7 @@
 		border-style: solid;
 		border-radius: 6px !important;
 		box-sizing: border-box;
-		background: var(--white);
+		background: var(--surface);
 		cursor: pointer;
 		appearance: none;
 		-webkit-appearance: none;
@@ -273,7 +273,7 @@
 	}
 
 	.mobile-action-btn-delete {
-		border-color: #fecaca;
+		border-color: var(--error-border);
 		color: var(--error);
 	}
 
@@ -435,13 +435,13 @@
 							<td class="meal-drop-zone{% if date == today %} is-today{% endif %}"
 								data-date="{{ date.strftime('%Y-%m-%d') }}"
 								data-meal-type="{{ meal_type }}"
-								style="background-color: var(--white); {% if not loop.last %}border-right: 1px solid var(--border);{% endif %}">
+								style="background-color: var(--surface); {% if not loop.last %}border-right: 1px solid var(--border);{% endif %}">
 								{% for entry in meals[meal_type] %}
 								<div class="meal-card"
 									id="meal-card-{{ entry.id }}"
 									data-entry-id="{{ entry.id }}"
 									draggable="true"
-									style="background: white;">
+									style="background: var(--surface);">
 									<div style="padding: 8px;">
 										<!-- Recipe Title Row -->
 										{% if entry.recipe and entry.recipe.url %}
@@ -734,7 +734,7 @@
 .modal.show { display: flex; align-items: flex-end; justify-content: center; }
 .modal-dialog { position: relative; z-index: 1101; width: 100%; margin: auto 0 0; }
 .modal-content {
-	background: var(--white);
+	background: var(--surface);
 	border-radius: var(--radius-2xl) var(--radius-2xl) 0 0;
 	box-shadow: var(--shadow-xl);
 	overflow: hidden;
@@ -1324,7 +1324,7 @@ function createRecipeAccordionItem(recipe, index, weekOffset, householdUsers) {
 				<i class="fas fa-chevron-down" id="chevron${index}" style="transition: transform 0.3s;"></i>
 			</div>
 		</div>
-		<div id="collapse${index}" style="display: none; padding: 1rem; background: white;">
+		<div id="collapse${index}" style="display: none; padding: 1rem; background: var(--surface);">
 			${ingredientsList}
 			<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
 				<div>
