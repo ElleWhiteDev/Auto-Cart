@@ -42,6 +42,7 @@ from utils import (
     do_login,
     do_logout,
     send_generic_invitation_email,
+    send_welcome_email,
     get_est_now,
     CURR_USER_KEY,
 )
@@ -105,6 +106,13 @@ def register() -> Union[str, Response]:
             return _render_register()
 
         do_login(user)
+
+        # A mail outage shouldn't block signup; the account already exists
+        try:
+            send_welcome_email(user)
+        except Exception as e:
+            logger.error(f"Failed to send welcome email: {e}", exc_info=True)
+
         flash("Welcome! Please create or join a household to get started.", "info")
         return redirect(url_for("main.household_setup"))
 

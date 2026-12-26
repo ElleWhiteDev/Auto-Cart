@@ -1,0 +1,27 @@
+{#- Daily summary of meal plan changes.
+    sections = [(icon, label, tone, [{"meal_name", "when", "by"}]), ...] -#}
+{% extends "emails/base.html" %}
+{% block title %}Meal Plan Updates{% endblock %}
+{% block icon %}📅{% endblock %}
+{% block subtitle %}{{ household_name }} household{% endblock %}
+{% block preheader %}Recent changes to the {{ household_name }} meal plan.{% endblock %}
+{% block content %}
+<p style="margin: 0 0 14px 0;">Hi {{ recipient_name }},</p>
+<p style="margin: 0 0 14px 0;">Here's a summary of recent changes to the <strong style="color: #0f172a;">{{ household_name }}</strong> meal plan:</p>
+
+{%- for icon, label, tone, changes in sections if changes %}
+{% call ui.section(label ~ " (" ~ changes | length ~ ")", icon, tone) %}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+{%- for change in changes %}
+<tr><td style="padding: 8px 0;{% if not loop.last %} border-bottom: 1px solid #f1f5f9;{% endif %}">
+<div style="font-size: 15px; font-weight: 600; color: #0f172a;">{{ change.meal_name }}</div>
+<div style="font-size: 14px; color: #475569;">{{ change.when }}</div>
+<div style="font-size: 13px; color: #64748b;">{{ change.by }}</div>
+</td></tr>
+{%- endfor %}
+</table>
+{% endcall %}
+{%- endfor %}
+
+{{ ui.button(meal_plan_url, "View Meal Plan") }}
+{% endblock %}

@@ -23,7 +23,7 @@ from flask_mail import Message
 from extensions import db, mail
 from models import User, Recipe, GroceryList, Household, HouseholdMember, PantryStaple, RecipeTag
 from forms import AddRecipeForm
-from utils import require_login, initialize_session_defaults
+from utils import require_login, initialize_session_defaults, render_email
 from logging_config import logger
 
 main_bp = Blueprint("main", __name__)
@@ -664,32 +664,15 @@ Message:
 Submitted at: {__import__("datetime").datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
 """
 
-        msg.html = f"""
-<html>
-<body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
-    <div style="max-width: 600px; margin: 0 auto; padding: 20px; background-color: #f9f9f9; border-radius: 8px;">
-        <h2 style="color: #004c91; border-bottom: 2px solid #004c91; padding-bottom: 10px;">
-            New Auto Cart Feedback
-        </h2>
-
-        <div style="background-color: white; padding: 20px; border-radius: 6px; margin: 20px 0;">
-            <p><strong>User:</strong> {g.user.username} ({g.user.email})</p>
-            <p><strong>Feedback Type:</strong> <span style="color: #004c91;">{feedback_type.title()}</span></p>
-            <p><strong>Household:</strong> {g.household.name if g.household else "None"}</p>
-        </div>
-
-        <div style="background-color: white; padding: 20px; border-radius: 6px; margin: 20px 0;">
-            <h3 style="color: #004c91; margin-top: 0;">Message:</h3>
-            <p style="white-space: pre-wrap;">{message}</p>
-        </div>
-
-        <p style="color: #666; font-size: 12px; margin-top: 20px;">
-            Submitted at: {__import__("datetime").datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
-        </p>
-    </div>
-</body>
-</html>
-"""
+        msg.html = render_email(
+            "emails/feedback.html",
+            username=g.user.username,
+            user_email=g.user.email,
+            feedback_type=feedback_type.title(),
+            household_name=g.household.name if g.household else "None",
+            message=message,
+            submitted_at=__import__("datetime").datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        )
 
         mail.send(msg)
         flash("Thank you for your feedback! We'll review it shortly.", "success")

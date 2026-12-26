@@ -11,6 +11,7 @@ from utils import (
     parse_simple_ingredient,
     is_valid_float,
     get_est_now,
+    render_email,
 )
 from logging_config import logger
 
@@ -288,6 +289,28 @@ def _merge_ingredient_entries(
     ]
 
 
+def _email_ingredient_line(ingredient: Any) -> str:
+    """One ingredient as shown in emails ("2 cup flour", or just "salt")."""
+    if (
+        ingredient.quantity
+        and ingredient.quantity > 0
+        and ingredient.measurement
+        and not (ingredient.quantity == 1.0 and ingredient.measurement == "unit")
+    ):
+        return f"{ingredient.quantity} {ingredient.measurement} {ingredient.ingredient_name}"
+    return ingredient.ingredient_name
+
+
+def _email_recipe(recipe: Any, title: Optional[str] = None) -> Dict[str, Any]:
+    """The pieces of a recipe the email templates show."""
+    return {
+        "name": title or recipe.name,
+        "url": recipe.url,
+        "ingredients": [_email_ingredient_line(i) for i in recipe.recipe_ingredients],
+        "notes": recipe.notes,
+    }
+
+
 class Household(db.Model):
     """Household/family group for collaboration.
 
@@ -506,163 +529,55 @@ class MealPlanEntry(db.Model):
                 my_meals_by_date[entry.date].append(entry)
 
             # Build HTML email
-            html_body = f"""
-<html>
-<head>
-    <style>
-        body {{ font-family: Arial, sans-serif; line-height: 1.6; color: #333; margin: 0; padding: 0; }}
-        .container {{ max-width: 600px; margin: 0 auto; padding: 20px; }}
-        .header {{ background: linear-gradient(135deg, #004c91 0%, #1e6bb8 100%); color: white; padding: 30px 20px; text-align: center; border-radius: 5px 5px 0 0; }}
-        .logo {{ width: 50px; height: 50px; margin-bottom: 10px; }}
-        .content {{ background-color: #f9f9f9; padding: 30px; border: 1px solid #ddd; border-top: none; }}
-        .week-overview {{ background-color: white; padding: 20px; margin: 20px 0; border-left: 4px solid #004c91; border-radius: 5px; }}
-        .day-section {{ margin-bottom: 20px; padding-bottom: 15px; border-bottom: 1px solid #eee; }}
-        .day-section:last-child {{ border-bottom: none; }}
-        .day-title {{ color: #004c91; font-weight: bold; margin-bottom: 10px; }}
-        .meal-item {{ margin-left: 15px; padding: 5px 0; }}
-        .meal-type {{ color: #ff6600; font-weight: bold; }}
-        .cook-name {{ color: #666; font-size: 0.9em; }}
-        .my-recipes {{ background-color: white; padding: 20px; margin: 20px 0; border-left: 4px solid #ff6600; border-radius: 5px; }}
-        .recipe-card {{ background-color: #f0f8ff; padding: 15px; margin: 15px 0; border-radius: 5px; }}
-        .recipe-title {{ color: #004c91; margin-top: 0; }}
-        .recipe-url {{ color: #ff6600; text-decoration: none; word-break: break-all; }}
-        .recipe-url:hover {{ text-decoration: underline; }}
-        .ingredient-list {{ list-style: none; padding-left: 0; }}
-        .ingredient-list li {{ padding: 5px 0; border-bottom: 1px solid #ddd; }}
-        .ingredient-list li:last-child {{ border-bottom: none; }}
-        .notes {{ background-color: #fff9e6; padding: 10px; border-radius: 5px; margin-top: 10px; font-style: italic; }}
-        .footer {{ text-align: center; padding: 20px; color: #999; font-size: 12px; border-radius: 0 0 5px 5px; background-color: #f9f9f9; border: 1px solid #ddd; border-top: none; }}
-        .no-meals {{ text-align: center; padding: 20px; color: #999; }}
-    </style>
-</head>
-<body>
-    <div class="container">
-        <div class="header">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" class="logo">
-                <circle cx="50" cy="50" r="48" fill="#ff6600"/>
-                <g transform="translate(50, 52)">
-                    <path d="M -26 -20 L -20 8 L 20 8 L 24 -20 Z" fill="#1e6bb8" stroke="#004c91" stroke-width="2.5"/>
-                    <path d="M -28 -20 L -32 -32 L -20 -32" fill="none" stroke="#1e6bb8" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
-                    <circle cx="-10" cy="16" r="5" fill="#004c91"/>
-                    <circle cx="10" cy="16" r="5" fill="#004c91"/>
-                    <line x1="-16" y1="-14" x2="-16" y2="5" stroke="white" stroke-width="2"/>
-                    <line x1="-5" y1="-14" x2="-5" y2="5" stroke="white" stroke-width="2"/>
-                    <line x1="6" y1="-14" x2="6" y2="5" stroke="white" stroke-width="2"/>
-                    <line x1="16" y1="-14" x2="16" y2="5" stroke="white" stroke-width="2"/>
-                </g>
-            </svg>
-            <h1 style="margin: 10px 0 0 0; font-size: 24px;">Meal Plan</h1>
-            <p style="margin: 5px 0 0 0; font-size: 14px;">{week_start.strftime("%B %d")} - {week_end.strftime("%B %d, %Y")}</p>
-        </div>
-        <div class="content">
-            <div class="week-overview">
-                <h2 style="color: #004c91; margin-top: 0;">📅 Full Week Overview</h2>
-"""
-
-            # Add week overview
+            overview_days = []
             for date in sorted(all_meals_by_date.keys()):
-                html_body += f"""                <div class="day-section">
-                    <div class="day-title">{date.strftime("%A, %B %d, %Y")}</div>
-"""
+                meals = []
                 for meal_type in ["breakfast", "lunch", "dinner"]:
                     entries = all_meals_by_date[date][meal_type]
                     if entries:
-                        meal_type_display = meal_type.capitalize()
-                        html_body += f"""                    <div class="meal-item">
-                        <span class="meal-type">{meal_type_display}:</span><br>
-"""
-                        for entry in entries:
-                            cook_name = (
-                                entry.assigned_cook.username
-                                if entry.assigned_cook
-                                else "Unassigned"
-                            )
-                            html_body += f"""                        • {entry.meal_name} <span class="cook-name">(Cook: {cook_name})</span><br>
-"""
-                            if entry.notes:
-                                html_body += f"""                        <span style="font-size: 0.9em; color: #666;">Notes: {entry.notes}</span><br>
-"""
-                        html_body += """                    </div>
-"""
-                html_body += """                </div>
-"""
-
-            html_body += """            </div>
-
-            <div class="my-recipes">
-                <h2 style="color: #ff6600; margin-top: 0;">👨‍🍳 Your Assigned Recipes</h2>
-"""
-
-            if not my_meals:
-                html_body += """                <div class="no-meals">
-                    <p>You have no meals assigned to you this week.</p>
-                    <p>Enjoy the break! 😊</p>
-                </div>
-"""
-            else:
-                html_body += f"""                <p>You are cooking <strong>{len(my_meals)} meal(s)</strong> this week:</p>
-"""
-                for date in sorted(my_meals_by_date.keys()):
-                    for entry in my_meals_by_date[date]:
-                        meal_type_display = (
-                            entry.meal_type.capitalize() if entry.meal_type else "Meal"
+                        meals.append(
+                            {
+                                "type": meal_type.capitalize(),
+                                "entries": [
+                                    {
+                                        "name": entry.meal_name,
+                                        "cook": (
+                                            entry.assigned_cook.username
+                                            if entry.assigned_cook
+                                            else "Unassigned"
+                                        ),
+                                        "notes": entry.notes,
+                                    }
+                                    for entry in entries
+                                ],
+                            }
                         )
-                        html_body += f"""                <div class="recipe-card">
-                    <h3 class="recipe-title">{date.strftime("%A, %B %d")} - {meal_type_display}: {entry.meal_name}</h3>
-"""
-                        if entry.notes:
-                            html_body += f"""                    <div class="notes">Meal Notes: {entry.notes}</div>
-"""
+                overview_days.append(
+                    {"label": date.strftime("%A, %B %d, %Y"), "meals": meals}
+                )
 
-                        if entry.recipe:
-                            if entry.recipe.url:
-                                html_body += f"""                    <p><strong>Recipe URL:</strong> <a href="{entry.recipe.url}" class="recipe-url">{entry.recipe.url}</a></p>
-"""
+            assigned_meals = []
+            for date in sorted(my_meals_by_date.keys()):
+                for entry in my_meals_by_date[date]:
+                    meal_type_display = (
+                        entry.meal_type.capitalize() if entry.meal_type else "Meal"
+                    )
+                    title = f"{date.strftime('%A, %B %d')} - {meal_type_display}: {entry.meal_name}"
+                    card = (
+                        _email_recipe(entry.recipe, title)
+                        if entry.recipe
+                        else {"name": title, "url": None, "ingredients": [], "notes": None}
+                    )
+                    card["meal_notes"] = entry.notes
+                    assigned_meals.append(card)
 
-                            if entry.recipe.recipe_ingredients:
-                                html_body += """                    <h4 style="color: #ff6600; margin-top: 15px;">Ingredients:</h4>
-                    <ul class="ingredient-list">
-"""
-                                for ingredient in entry.recipe.recipe_ingredients:
-                                    if (
-                                        ingredient.quantity
-                                        and ingredient.quantity > 0
-                                        and ingredient.measurement
-                                        and not (
-                                            ingredient.quantity == 1.0
-                                            and ingredient.measurement == "unit"
-                                        )
-                                    ):
-                                        html_body += f"""                        <li>{ingredient.quantity} {ingredient.measurement} {ingredient.ingredient_name}</li>
-"""
-                                    else:
-                                        html_body += f"""                        <li>{ingredient.ingredient_name}</li>
-"""
-                                html_body += """                    </ul>
-"""
-
-                            if entry.recipe.notes:
-                                html_body += f"""                    <div class="notes">
-                        <strong>Instructions/Notes:</strong><br>
-                        {entry.recipe.notes.replace(chr(10), "<br>")}
-                    </div>
-"""
-                        html_body += """                </div>
-"""
-
-                html_body += """                <p style="text-align: center; margin-top: 20px; font-size: 1.1em;">Happy cooking! 👨‍🍳👩‍🍳</p>
-"""
-
-            html_body += f"""            </div>
-        </div>
-        <div class="footer">
-            <p>Auto-Cart - Smart Household Grocery Management</p>
-            <p style="margin-top: 10px; font-size: 11px;">Questions? Reply to <a href="mailto:{response_email}" style="color: #999;">{response_email}</a></p>
-        </div>
-    </div>
-</body>
-</html>
-"""
+            html_body = render_email(
+                "emails/meal_plan.html",
+                date_range=f"{week_start.strftime('%B %d')} - {week_end.strftime('%B %d, %Y')}",
+                overview_days=overview_days,
+                assigned_meals=assigned_meals,
+                support_email=response_email,
+            )
 
             # Build plain text version
             text_body = f"MEAL PLAN FOR THE WEEK\n"
@@ -936,50 +851,17 @@ class User(db.Model):
 
         base_url = request.url_root.rstrip("/")
         reset_url = f"{base_url}/reset-password/{self.reset_token}"
-        response_email = current_app.config.get("MAIL_DEFAULT_SENDER", "support@autocart.com")
+        response_email = current_app.config.get("MAIL_DEFAULT_SENDER") or "support@autocart.com"
         subject = "Reset Your Auto-Cart Password"
 
-        html_body = f"""
-<!DOCTYPE html>
-<html>
-<head>
-    <style>
-        body {{ font-family: Arial, sans-serif; line-height: 1.6; color: #333; }}
-        .container {{ max-width: 600px; margin: 0 auto; padding: 20px; }}
-        .header {{ background-color: #004c91; color: white; padding: 20px; text-align: center; border-radius: 5px 5px 0 0; }}
-        .content {{ background-color: #f9f9f9; padding: 30px; border-radius: 0 0 5px 5px; }}
-        .button {{ display: inline-block; padding: 12px 28px; background-color: #004c91; color: white; text-decoration: none; border-radius: 5px; margin: 20px 0; }}
-        .footer {{ margin-top: 30px; padding-top: 20px; border-top: 1px solid #ddd; font-size: 12px; color: #666; }}
-        .warning {{ background-color: #fff3cd; border-left: 4px solid #ffc107; padding: 10px; margin: 15px 0; }}
-    </style>
-</head>
-<body>
-    <div class="container">
-        <div class="header">
-            <h1>🔐 Password Reset Request</h1>
-        </div>
-        <div class="content">
-            <p>Hello {self.username},</p>
-            <p>We received a request to reset your Auto-Cart password. Click the button below to create a new password:</p>
-            <div style="text-align: center;">
-                <a href="{reset_url}" class="button" style="color: white !important;">Reset My Password</a>
-            </div>
-            <p>Or paste this link directly into your browser:</p>
-            <div style="word-break: break-all; background-color: #fff; padding: 10px; border: 1px solid #ddd; border-radius: 3px;">
-                {reset_url}
-            </div>
-            <div class="warning">
-                <strong>This link expires in 1 hour.</strong>
-            </div>
-            <p>If you didn't request this, ignore this email and your password stays secure.</p>
-            <div class="footer">
-                <p>Auto-Cart — Need help? Reply to {response_email}</p>
-            </div>
-        </div>
-    </div>
-</body>
-</html>
-"""
+        from utils import render_email
+
+        html_body = render_email(
+            "emails/password_reset.html",
+            username=self.username,
+            reset_url=reset_url,
+            support_email=response_email,
+        )
 
         text_body = f"""
 Password Reset Request
@@ -1402,52 +1284,6 @@ class GroceryList(db.Model):
     def send_email(cls, recipient, grocery_list, selected_recipe_ids, mail):
         """Send the pantry list and selected recipes via email."""
         try:
-            # Build HTML email body
-            html_body = f"""
-<html>
-<head>
-    <style>
-        body {{ font-family: Arial, sans-serif; line-height: 1.6; color: #333; margin: 0; padding: 0; }}
-        .container {{ max-width: 600px; margin: 0 auto; padding: 20px; }}
-        .header {{ background: linear-gradient(135deg, #004c91 0%, #1e6bb8 100%); color: white; padding: 30px 20px; text-align: center; border-radius: 5px 5px 0 0; }}
-        .logo {{ width: 50px; height: 50px; margin-bottom: 10px; }}
-        .content {{ background-color: #f9f9f9; padding: 30px; border: 1px solid #ddd; border-top: none; }}
-        .grocery-section {{ background-color: white; padding: 20px; margin: 20px 0; border-left: 4px solid #004c91; border-radius: 5px; }}
-        .recipe-section {{ background-color: white; padding: 20px; margin: 20px 0; border-left: 4px solid #ff6600; border-radius: 5px; }}
-        .ingredient-list {{ list-style: none; padding-left: 0; }}
-        .ingredient-list li {{ padding: 8px 0; border-bottom: 1px solid #eee; }}
-        .ingredient-list li:last-child {{ border-bottom: none; }}
-        .recipe-title {{ color: #004c91; margin-top: 0; }}
-        .recipe-url {{ color: #ff6600; text-decoration: none; word-break: break-all; }}
-        .recipe-url:hover {{ text-decoration: underline; }}
-        .notes {{ background-color: #f0f8ff; padding: 15px; border-radius: 5px; margin-top: 15px; font-style: italic; }}
-        .footer {{ text-align: center; padding: 20px; color: #999; font-size: 12px; border-radius: 0 0 5px 5px; background-color: #f9f9f9; border: 1px solid #ddd; border-top: none; }}
-    </style>
-</head>
-<body>
-    <div class="container">
-        <div class="header">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" class="logo">
-                <circle cx="50" cy="50" r="48" fill="#ff6600"/>
-                <g transform="translate(50, 52)">
-                    <path d="M -26 -20 L -20 8 L 20 8 L 24 -20 Z" fill="#1e6bb8" stroke="#004c91" stroke-width="2.5"/>
-                    <path d="M -28 -20 L -32 -32 L -20 -32" fill="none" stroke="#1e6bb8" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
-                    <circle cx="-10" cy="16" r="5" fill="#004c91"/>
-                    <circle cx="10" cy="16" r="5" fill="#004c91"/>
-                    <line x1="-16" y1="-14" x2="-16" y2="5" stroke="white" stroke-width="2"/>
-                    <line x1="-5" y1="-14" x2="-5" y2="5" stroke="white" stroke-width="2"/>
-                    <line x1="6" y1="-14" x2="6" y2="5" stroke="white" stroke-width="2"/>
-                    <line x1="16" y1="-14" x2="16" y2="5" stroke="white" stroke-width="2"/>
-                </g>
-            </svg>
-            <h1 style="margin: 10px 0 0 0; font-size: 24px;">Your Pantry List & Recipes</h1>
-        </div>
-        <div class="content">
-            <div class="grocery-section">
-                <h2 style="color: #004c91; margin-top: 0;">🛒 Pantry List: {grocery_list.name}</h2>
-                <ul class="ingredient-list">
-"""
-
             # Look up household staples so we can annotate them in the email
             staple_names: set = set()
             if grocery_list.household_id:
@@ -1459,78 +1295,25 @@ class GroceryList(db.Model):
                     ).all()
                 }
 
-            # Add pantry list items
-            for recipe_ingredient in grocery_list.recipe_ingredients:
-                is_staple = recipe_ingredient.ingredient_name.lower() in staple_names
-                staple_note = ' <span style="color:#9ca3af;font-size:0.85em;">(have it)</span>' if is_staple else ""
-                item_style = ' style="color:#9ca3af;"' if is_staple else ""
-                if (
-                    recipe_ingredient.quantity
-                    and recipe_ingredient.quantity > 0
-                    and recipe_ingredient.measurement
-                    and not (
-                        recipe_ingredient.quantity == 1.0
-                        and recipe_ingredient.measurement == "unit"
-                    )
-                ):
-                    html_body += f"                    <li{item_style}>✓ {recipe_ingredient.quantity} {recipe_ingredient.measurement} {recipe_ingredient.ingredient_name}{staple_note}</li>\n"
-                else:
-                    html_body += f"                    <li{item_style}>✓ {recipe_ingredient.ingredient_name}{staple_note}</li>\n"
-
-            html_body += """                </ul>
-            </div>
-"""
-
-            # Add selected recipes if any
-            if selected_recipe_ids:
-                recipes = Recipe.query.filter(Recipe.id.in_(selected_recipe_ids)).all()
-                if recipes:
-                    for recipe in recipes:
-                        html_body += f"""            <div class="recipe-section">
-                <h3 class="recipe-title">📖 {recipe.name}</h3>
-"""
-                        if recipe.url:
-                            html_body += f"""                <p><strong>Recipe URL:</strong> <a href="{recipe.url}" class="recipe-url">{recipe.url}</a></p>
-"""
-
-                        html_body += """                <h4 style="color: #ff6600; margin-top: 20px;">Ingredients:</h4>
-                <ul class="ingredient-list">
-"""
-                        for ingredient in recipe.recipe_ingredients:
-                            if (
-                                ingredient.quantity
-                                and ingredient.quantity > 0
-                                and ingredient.measurement
-                                and not (
-                                    ingredient.quantity == 1.0
-                                    and ingredient.measurement == "unit"
-                                )
-                            ):
-                                html_body += f"                    <li>{ingredient.quantity} {ingredient.measurement} {ingredient.ingredient_name}</li>\n"
-                            else:
-                                html_body += f"                    <li>{ingredient.ingredient_name}</li>\n"
-
-                        html_body += """                </ul>
-"""
-
-                        if recipe.notes:
-                            html_body += f"""                <div class="notes">
-                    <strong>Instructions/Notes:</strong><br>
-                    {recipe.notes.replace(chr(10), "<br>")}
-                </div>
-"""
-
-                        html_body += """            </div>
-"""
-
-            html_body += """        </div>
-        <div class="footer">
-            <p>Auto-Cart - Smart Household Grocery Management</p>
-        </div>
-    </div>
-</body>
-</html>
-"""
+            pantry_items = [
+                (
+                    _email_ingredient_line(ri)
+                    + (" (have it)" if ri.ingredient_name.lower() in staple_names else ""),
+                    ri.ingredient_name.lower() in staple_names,
+                )
+                for ri in grocery_list.recipe_ingredients
+            ]
+            recipes = (
+                Recipe.query.filter(Recipe.id.in_(selected_recipe_ids)).all()
+                if selected_recipe_ids
+                else []
+            )
+            html_body = render_email(
+                "emails/grocery_list.html",
+                grocery_list_name=grocery_list.name,
+                pantry_items=pantry_items,
+                recipes=[_email_recipe(r) for r in recipes],
+            )
 
             # Build plain text version
             text_body = f"Your Pantry List: {grocery_list.name}\n\n"
@@ -1602,127 +1385,30 @@ class GroceryList(db.Model):
     def send_recipes_only_email(cls, recipient, selected_recipe_ids, mail):
         """Send only the selected recipes via email."""
         try:
-            # Build HTML email body
-            html_body = """
-<html>
-<head>
-    <style>
-        body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; margin: 0; padding: 0; }
-        .container { max-width: 600px; margin: 0 auto; padding: 20px; }
-        .header { background: linear-gradient(135deg, #004c91 0%, #1e6bb8 100%); color: white; padding: 30px 20px; text-align: center; border-radius: 5px 5px 0 0; }
-        .logo { width: 50px; height: 50px; margin-bottom: 10px; }
-        .content { background-color: #f9f9f9; padding: 30px; border: 1px solid #ddd; border-top: none; }
-        .recipe-section { background-color: white; padding: 20px; margin: 20px 0; border-left: 4px solid #ff6600; border-radius: 5px; }
-        .ingredient-list { list-style: none; padding-left: 0; }
-        .ingredient-list li { padding: 8px 0; border-bottom: 1px solid #eee; }
-        .ingredient-list li:last-child { border-bottom: none; }
-        .recipe-title { color: #004c91; margin-top: 0; }
-        .recipe-url { color: #ff6600; text-decoration: none; word-break: break-all; }
-        .recipe-url:hover { text-decoration: underline; }
-        .notes { background-color: #f0f8ff; padding: 15px; border-radius: 5px; margin-top: 15px; font-style: italic; }
-        .footer { text-align: center; padding: 20px; color: #999; font-size: 12px; border-radius: 0 0 5px 5px; background-color: #f9f9f9; border: 1px solid #ddd; border-top: none; }
-        .no-recipes { text-align: center; padding: 40px; color: #999; }
-    </style>
-</head>
-<body>
-    <div class="container">
-        <div class="header">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" class="logo">
-                <circle cx="50" cy="50" r="48" fill="#ff6600"/>
-                <g transform="translate(50, 52)">
-                    <path d="M -26 -20 L -20 8 L 20 8 L 24 -20 Z" fill="#1e6bb8" stroke="#004c91" stroke-width="2.5"/>
-                    <path d="M -28 -20 L -32 -32 L -20 -32" fill="none" stroke="#1e6bb8" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
-                    <circle cx="-10" cy="16" r="5" fill="#004c91"/>
-                    <circle cx="10" cy="16" r="5" fill="#004c91"/>
-                    <line x1="-16" y1="-14" x2="-16" y2="5" stroke="white" stroke-width="2"/>
-                    <line x1="-5" y1="-14" x2="-5" y2="5" stroke="white" stroke-width="2"/>
-                    <line x1="6" y1="-14" x2="6" y2="5" stroke="white" stroke-width="2"/>
-                    <line x1="16" y1="-14" x2="16" y2="5" stroke="white" stroke-width="2"/>
-                </g>
-            </svg>
-            <h1 style="margin: 10px 0 0 0; font-size: 24px;">Your Recipes</h1>
-        </div>
-        <div class="content">
-"""
+            recipes = (
+                Recipe.query.filter(Recipe.id.in_(selected_recipe_ids)).all()
+                if selected_recipe_ids
+                else []
+            )
+            html_body = render_email(
+                "emails/recipes.html", recipes=[_email_recipe(r) for r in recipes]
+            )
 
             # Build plain text version
-            text_body = ""
-
-            if selected_recipe_ids:
-                recipes = Recipe.query.filter(Recipe.id.in_(selected_recipe_ids)).all()
-                if recipes:
-                    text_body = "Here are your selected recipes:\n\n"
-
-                    for recipe in recipes:
-                        html_body += f"""            <div class="recipe-section">
-                <h3 class="recipe-title">📖 {recipe.name}</h3>
-"""
-                        if recipe.url:
-                            html_body += f"""                <p><strong>Recipe URL:</strong> <a href="{recipe.url}" class="recipe-url">{recipe.url}</a></p>
-"""
-
-                        html_body += """                <h4 style="color: #ff6600; margin-top: 20px;">Ingredients:</h4>
-                <ul class="ingredient-list">
-"""
-
-                        # Plain text version
-                        text_body += f"RECIPE: {recipe.name}\n"
-                        if recipe.url:
-                            text_body += f"URL: {recipe.url}\n"
-                        text_body += "\nINGREDIENTS:\n"
-
-                        for ingredient in recipe.recipe_ingredients:
-                            if (
-                                ingredient.quantity
-                                and ingredient.quantity > 0
-                                and ingredient.measurement
-                                and not (
-                                    ingredient.quantity == 1.0
-                                    and ingredient.measurement == "unit"
-                                )
-                            ):
-                                html_body += f"                    <li>{ingredient.quantity} {ingredient.measurement} {ingredient.ingredient_name}</li>\n"
-                                text_body += f"• {ingredient.quantity} {ingredient.measurement} {ingredient.ingredient_name}\n"
-                            else:
-                                html_body += f"                    <li>{ingredient.ingredient_name}</li>\n"
-                                text_body += f"• {ingredient.ingredient_name}\n"
-
-                        html_body += """                </ul>
-"""
-
-                        if recipe.notes:
-                            html_body += f"""                <div class="notes">
-                    <strong>Instructions/Notes:</strong><br>
-                    {recipe.notes.replace(chr(10), "<br>")}
-                </div>
-"""
-                            text_body += f"\nINSTRUCTIONS/NOTES:\n{recipe.notes}\n"
-
-                        html_body += """            </div>
-"""
-                        text_body += "\n" + "-" * 30 + "\n\n"
-                else:
-                    html_body += """            <div class="no-recipes">
-                <p>No recipes selected.</p>
-            </div>
-"""
-                    text_body = "No recipes selected."
+            if recipes:
+                text_body = "Here are your selected recipes:\n\n"
+                for recipe in recipes:
+                    text_body += f"RECIPE: {recipe.name}\n"
+                    if recipe.url:
+                        text_body += f"URL: {recipe.url}\n"
+                    text_body += "\nINGREDIENTS:\n"
+                    for ingredient in recipe.recipe_ingredients:
+                        text_body += f"• {_email_ingredient_line(ingredient)}\n"
+                    if recipe.notes:
+                        text_body += f"\nINSTRUCTIONS/NOTES:\n{recipe.notes}\n"
+                    text_body += "\n" + "-" * 30 + "\n\n"
             else:
-                html_body += """            <div class="no-recipes">
-                <p>No recipes selected.</p>
-            </div>
-"""
                 text_body = "No recipes selected."
-
-            html_body += """        </div>
-        <div class="footer">
-            <p>Auto-Cart - Smart Household Grocery Management</p>
-        </div>
-    </div>
-</body>
-</html>
-"""
-
             text_body += "\n---\nAuto-Cart - Smart Household Grocery Management"
 
             msg = Message(

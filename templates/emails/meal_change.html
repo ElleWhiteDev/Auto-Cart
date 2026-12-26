@@ -1,0 +1,35 @@
+{#- Chef assigned / removed and meal deleted notifications.
+    kind: "assigned" | "removed" | "deleted" -#}
+{% extends "emails/base.html" %}
+{% block title -%}
+{%- if kind == "assigned" %}You're Cooking!{% elif kind == "removed" %}Chef Assignment Update{% else %}Meal Removed from Plan{% endif -%}
+{%- endblock %}
+{% block icon %}{% if kind == "assigned" %}👨‍🍳{% elif kind == "removed" %}🍳{% else %}🗑️{% endif %}{% endblock %}
+{% block icon_tone %}{% if kind == "assigned" %}success{% elif kind == "removed" %}brand{% else %}error{% endif %}{% endblock %}
+{% block subtitle %}{{ household_name }} household{% endblock %}
+{% block preheader %}{{ meal_name }} &middot; {{ formatted_date }}{% endblock %}
+{% block content %}
+<p style="margin: 0 0 14px 0;">Hi {{ recipient_name }},</p>
+
+{%- if kind == "assigned" %}
+<p style="margin: 0 0 14px 0;"><strong style="color: #0f172a;">{{ assigned_by_name }}</strong> has assigned you to cook the following meal in the <strong style="color: #0f172a;">{{ household_name }}</strong> household:</p>
+{%- elif kind == "removed" %}
+<p style="margin: 0 0 14px 0;">You've been removed from cooking the following meal in the <strong style="color: #0f172a;">{{ household_name }}</strong> household:</p>
+{%- else %}
+<p style="margin: 0 0 14px 0;">A meal you were assigned to cook has been removed from the <strong style="color: #0f172a;">{{ household_name }}</strong> meal plan:</p>
+{%- endif %}
+
+{% call ui.section("Meal details", "🍽️", "success" if kind == "assigned" else ("error" if kind == "deleted" else "brand")) %}
+{{ ui.details([("Meal", meal_name), ("Date", formatted_date), ("Type", meal_type | capitalize)]) }}
+{% endcall %}
+
+{%- if kind == "assigned" %}
+<p style="margin: 0;">Check the meal plan to see the recipe details and start planning!</p>
+{%- elif kind == "removed" %}
+<p style="margin: 0;">This change was made by another household member. If you have questions, please check with your household.</p>
+{%- else %}
+<p style="margin: 0;">This meal has been deleted from the plan by another household member.</p>
+{%- endif %}
+
+{{ ui.button(meal_plan_url, "View Meal Plan") }}
+{% endblock %}

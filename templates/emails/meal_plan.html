@@ -1,0 +1,44 @@
+{#- Weekly meal plan: full overview plus the recipient's assigned recipes -#}
+{% extends "emails/base.html" %}
+{% block title %}Meal Plan{% endblock %}
+{% block icon %}📅{% endblock %}
+{% block subtitle %}{{ date_range }}{% endblock %}
+{% block preheader %}Your meal plan for {{ date_range }}.{% endblock %}
+{% block content %}
+{% call ui.section("Full Week Overview", "📅") %}
+{%- for day in overview_days %}
+<div style="margin: {{ '0' if loop.first else '16px' }} 0 6px 0; font-size: 15px; font-weight: 600; color: #0f172a;">{{ day.label }}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+{%- for meal in day.meals %}
+{%- for entry in meal.entries %}
+<tr>
+<td valign="top" width="90" style="width: 90px; padding: 4px 8px 4px 0; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: #c2410c;">{% if loop.first %}{{ meal.type }}{% endif %}</td>
+<td valign="top" style="padding: 4px 0; font-size: 14px; color: #1e293b;">
+{{ entry.name }} <span style="color: #64748b;">&middot; Cook: {{ entry.cook }}</span>
+{%- if entry.notes %}<br><span style="font-size: 13px; color: #64748b;">Notes: {{ entry.notes }}</span>{% endif %}
+</td>
+</tr>
+{%- endfor %}
+{%- endfor %}
+</table>
+{%- if not loop.last %}<div style="height: 1px; line-height: 1px; margin-top: 12px; background-color: #f1f5f9;">&nbsp;</div>{% endif %}
+{%- endfor %}
+{% endcall %}
+
+<div style="margin: 28px 0 4px 0;">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+<td valign="middle" style="padding-right: 10px;">{{ ui.chip("👨‍🍳", "accent") }}</td>
+<td valign="middle" style="font-size: 17px; font-weight: 700; color: #0f172a; letter-spacing: -0.015em;">Your Assigned Recipes</td>
+</tr></table>
+</div>
+
+{%- if not assigned_meals %}
+{% call ui.callout("neutral") %}You have no meals assigned to you this week. Enjoy the break! 😊{% endcall %}
+{%- else %}
+<p style="margin: 10px 0 0 0;">You are cooking <strong style="color: #0f172a;">{{ assigned_meals | length }} meal(s)</strong> this week:</p>
+{%- for meal in assigned_meals %}
+{{ ui.recipe(meal) }}
+{%- endfor %}
+<p style="margin: 0;">Happy cooking! 👨‍🍳👩‍🍳</p>
+{%- endif %}
+{% endblock %}

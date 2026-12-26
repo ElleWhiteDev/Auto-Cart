@@ -1,0 +1,85 @@
+{#-
+  Shared layout for every Auto-Cart email. Mirrors the site: slate page
+  background, the blue cart brand mark from the nav, and one white card
+  with a chip + title header.
+
+  Child templates fill: icon, title, subtitle (optional), preheader
+  (optional), content, footer_note (optional), and icon_tone for the
+  header chip color (brand, accent, success, warning, error, neutral).
+-#}
+{%- import "emails/_macros.html" as ui -%}
+{#- utils.render_email passes these; fall back for templates rendered directly -#}
+{%- set support_email = support_email or config.get("MAIL_DEFAULT_SENDER") or "support@autocart.com" -%}
+{%- set app_url = app_url or homepage_url or (request.url_root if request else "/") -%}
+{%- set font = "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" -%}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
+<title>{% block title %}{% endblock %}</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  p { margin: 0 0 14px 0; }
+  a { color: #0b5cad; }
+  @media (max-width: 620px) {
+    .ac-outer { padding: 12px 8px !important; }
+    .ac-pad { padding-left: 18px !important; padding-right: 18px !important; }
+  }
+</style>
+</head>
+<body style="margin: 0; padding: 0; background-color: #f5f7fa;">
+<div style="display: none; max-height: 0; overflow: hidden; opacity: 0; color: #f5f7fa;">{% block preheader %}{% endblock %}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #f5f7fa;">
+<tr><td align="center" class="ac-outer" style="padding: 28px 16px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 600px; font-family: {{ font | safe }}; font-size: 15px; line-height: 1.55; color: #334155;">
+
+  {#- Brand mark, matching the site nav -#}
+  <tr><td style="padding: 0 4px 16px 4px;">
+    <a href="{{ app_url }}" style="text-decoration: none;">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+      <td width="34" height="34" align="center" valign="middle" style="width: 34px; height: 34px; border-radius: 10px; background-color: #0b5cad; background-image: linear-gradient(145deg, #1670c9 0%, #00468c 100%); font-size: 16px; line-height: 34px; text-align: center;">🛒</td>
+      <td valign="middle" style="padding-left: 10px; font-family: {{ font | safe }}; font-size: 17px; font-weight: 700; letter-spacing: -0.02em; color: #0f172a;">Auto Cart</td>
+    </tr></table>
+    </a>
+  </td></tr>
+
+  {#- Main card -#}
+  <tr><td style="background-color: #ffffff; border: 1px solid #e3e8ef; border-radius: 14px; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.06);">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+      <tr><td class="ac-pad" style="padding: 18px 24px; border-bottom: 1px solid #e3e8ef;">
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+          <td valign="middle" style="padding-right: 12px;">{{ ui.chip(self.icon() | trim, self.icon_tone() | trim, 36) }}</td>
+          <td valign="middle">
+            <div style="font-size: 19px; font-weight: 700; line-height: 1.3; letter-spacing: -0.015em; color: #0f172a;">{{ self.title() }}</div>
+            {%- set subtitle = self.subtitle() | trim %}
+            {%- if subtitle %}
+            <div style="margin-top: 2px; font-size: 13px; color: #64748b;">{{ subtitle }}</div>
+            {%- endif %}
+          </td>
+        </tr></table>
+      </td></tr>
+      <tr><td class="ac-pad" style="padding: 24px 24px 28px 24px;">
+        {% block content %}{% endblock %}
+      </td></tr>
+    </table>
+  </td></tr>
+
+  {#- Footer -#}
+  <tr><td style="padding: 20px 12px 0 12px; text-align: center; font-size: 12px; line-height: 1.6; color: #64748b;">
+    {%- set footer_note = self.footer_note() | trim %}
+    {%- if footer_note %}
+    <p style="margin: 0 0 6px 0;">{{ footer_note }}</p>
+    {%- endif %}
+    <p style="margin: 0;">Auto-Cart &middot; Questions? Reply to <a href="mailto:{{ support_email }}" style="color: #64748b; text-decoration: underline;">{{ support_email }}</a></p>
+  </td></tr>
+
+</table>
+</td></tr>
+</table>
+</body>
+</html>
+{#- Optional blocks: declared here so children can fill them; never printed in place -#}
+{%- if false %}{% block icon %}{% endblock %}{% block icon_tone %}brand{% endblock %}{% block subtitle %}{% endblock %}{% block footer_note %}{% endblock %}{% endif -%}

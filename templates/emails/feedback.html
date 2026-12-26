@@ -1,0 +1,16 @@
+{#- Internal: feedback submitted from the in-app form -#}
+{% extends "emails/base.html" %}
+{% block title %}New Auto Cart Feedback{% endblock %}
+{% block icon %}💬{% endblock %}
+{% block subtitle %}{{ feedback_type }}{% endblock %}
+{% block content %}
+{% call ui.section("From", "👤", "neutral") %}
+{{ ui.details([("User", username ~ " (" ~ user_email ~ ")"), ("Feedback type", feedback_type), ("Household", household_name)]) }}
+{% endcall %}
+
+{% call ui.section("Message", "📝") %}
+<div style="font-size: 15px; line-height: 1.6; color: #1e293b; white-space: pre-wrap;">{{ message }}</div>
+{% endcall %}
+
+<p style="margin: 0; font-size: 12px; color: #64748b;">Submitted at: {{ submitted_at }}</p>
+{% endblock %}

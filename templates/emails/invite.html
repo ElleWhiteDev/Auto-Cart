@@ -1,0 +1,19 @@
+{% extends "emails/base.html" %}
+{% block title %}Welcome to Auto-Cart!{% endblock %}
+{% block icon %}🎁{% endblock %}
+{% block subtitle %}You're invited to try Auto-Cart{% endblock %}
+{% block preheader %}A free app for recipes, meal plans, and pantry lists.{% endblock %}
+{% block content %}
+<p style="margin: 0 0 14px 0; font-weight: 600; color: #0f172a;">{{ greeting }}!</p>
+<p style="margin: 0 0 14px 0;">{{ opening_line }}</p>
+
+{{ ui.steps(steps) }}
+
+{{ ui.button(register_url, "Try Auto-Cart Free") }}
+<p style="margin: 8px 0 0 0; font-size: 13px; color: #64748b;">It's completely free to use - no credit card required!</p>
+
+{{ ui.feature_tour(feature_tour) }}
+
+{{ ui.button(register_url, "Create Your Free Account") }}
+{% endblock %}
+{% block footer_note %}This invitation was sent from Auto-Cart.{% endblock %}

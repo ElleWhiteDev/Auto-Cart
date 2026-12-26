@@ -1,0 +1,14 @@
+{% extends "emails/base.html" %}
+{% block title %}Plan Your Week{% endblock %}
+{% block icon %}🗓️{% endblock %}
+{% block subtitle %}Week of {{ week_label }}{% endblock %}
+{% block preheader %}{{ status_line }}{% endblock %}
+{% block content %}
+<p style="margin: 0 0 14px 0;">Hi {{ recipient_name }},</p>
+<p style="margin: 0 0 14px 0;">A new week starts tomorrow. Take a few minutes to build the <strong style="color: #0f172a;">{{ household_name }}</strong> meal plan for the week of {{ week_label }}.</p>
+
+{% call ui.callout("warning" if planned_count == 0 else "brand") %}{{ status_line }}{% endcall %}
+
+{{ ui.button(meal_plan_url, "Build My Meal Plan") }}
+{% endblock %}
+{% block footer_note %}Don't want these reminders? Turn them off in your <a href="{{ settings_url }}" style="color: #64748b; text-decoration: underline;">household settings</a>.{% endblock %}

@@ -32,7 +32,14 @@ from models import (
     PantryStaple,
 )
 from sqlalchemy.orm import selectinload
-from utils import require_login, CURR_GROCERY_LIST_KEY, format_quantity, get_est_date, get_est_now
+from utils import (
+    require_login,
+    CURR_GROCERY_LIST_KEY,
+    format_quantity,
+    get_est_date,
+    get_est_now,
+    render_email,
+)
 from logging_config import logger
 from typing import Union, Dict, Any, Tuple, Optional
 
@@ -64,48 +71,17 @@ def send_chef_assigned_to_meal_email(
 
     subject = f"You've been assigned to cook {meal_name} on {formatted_date}"
 
-    html_body = f"""
-<!DOCTYPE html>
-<html>
-<head>
-    <style>
-        body {{ font-family: Arial, sans-serif; line-height: 1.6; color: #333; }}
-        .container {{ max-width: 600px; margin: 0 auto; padding: 20px; }}
-        .header {{ background-color: #27AE60; color: white; padding: 20px; text-align: center; }}
-        .content {{ background-color: #f9f9f9; padding: 20px; }}
-        .meal-details {{ background-color: white; padding: 15px; margin: 15px 0; border-left: 4px solid #27AE60; }}
-        .button {{ display: inline-block; padding: 12px 24px; background-color: #004c91; color: white !important; text-decoration: none; border-radius: 4px; margin: 15px 0; }}
-        .footer {{ text-align: center; padding: 20px; color: #666; font-size: 12px; }}
-    </style>
-</head>
-<body>
-    <div class="container">
-        <div class="header">
-            <h1>👨‍🍳 You're Cooking!</h1>
-        </div>
-        <div class="content">
-            <p>Hi {recipient_name},</p>
-
-            <p><strong>{assigned_by_name}</strong> has assigned you to cook the following meal in the <strong>{household_name}</strong> household:</p>
-
-            <div class="meal-details">
-                <p><strong>Meal:</strong> {meal_name}</p>
-                <p><strong>Date:</strong> {formatted_date}</p>
-                <p><strong>Type:</strong> {meal_type.capitalize()}</p>
-            </div>
-
-            <p>Check the meal plan to see the recipe details and start planning!</p>
-
-            <a href="{meal_plan_url}" class="button">View Meal Plan</a>
-        </div>
-        <div class="footer">
-            <p>Auto-Cart - Smart Household Grocery Management</p>
-            <p>For support: {admin_email}</p>
-        </div>
-    </div>
-</body>
-</html>
-    """
+    html_body = render_email(
+        "emails/meal_change.html",
+        kind="assigned",
+        recipient_name=recipient_name,
+        household_name=household_name,
+        assigned_by_name=assigned_by_name,
+        meal_name=meal_name,
+        formatted_date=formatted_date,
+        meal_type=meal_type,
+        meal_plan_url=meal_plan_url,
+    )
 
     text_body = f"""
 You're Cooking!
@@ -160,48 +136,16 @@ def send_chef_removed_from_meal_email(
 
     subject = f"You've been removed from cooking {meal_name} on {formatted_date}"
 
-    html_body = f"""
-<!DOCTYPE html>
-<html>
-<head>
-    <style>
-        body {{ font-family: Arial, sans-serif; line-height: 1.6; color: #333; }}
-        .container {{ max-width: 600px; margin: 0 auto; padding: 20px; }}
-        .header {{ background-color: #004c91; color: white; padding: 20px; text-align: center; }}
-        .content {{ background-color: #f9f9f9; padding: 20px; }}
-        .meal-details {{ background-color: white; padding: 15px; margin: 15px 0; border-left: 4px solid #004c91; }}
-        .button {{ display: inline-block; padding: 12px 24px; background-color: #004c91; color: white !important; text-decoration: none; border-radius: 4px; margin: 15px 0; }}
-        .footer {{ text-align: center; padding: 20px; color: #666; font-size: 12px; }}
-    </style>
-</head>
-<body>
-    <div class="container">
-        <div class="header">
-            <h1>🍳 Chef Assignment Update</h1>
-        </div>
-        <div class="content">
-            <p>Hi {recipient_name},</p>
-
-            <p>You've been removed from cooking the following meal in the <strong>{household_name}</strong> household:</p>
-
-            <div class="meal-details">
-                <p><strong>Meal:</strong> {meal_name}</p>
-                <p><strong>Date:</strong> {formatted_date}</p>
-                <p><strong>Type:</strong> {meal_type.capitalize()}</p>
-            </div>
-
-            <p>This change was made by another household member. If you have questions, please check with your household.</p>
-
-            <a href="{meal_plan_url}" class="button">View Meal Plan</a>
-        </div>
-        <div class="footer">
-            <p>Auto-Cart - Smart Household Grocery Management</p>
-            <p>For support: {admin_email}</p>
-        </div>
-    </div>
-</body>
-</html>
-    """
+    html_body = render_email(
+        "emails/meal_change.html",
+        kind="removed",
+        recipient_name=recipient_name,
+        household_name=household_name,
+        meal_name=meal_name,
+        formatted_date=formatted_date,
+        meal_type=meal_type,
+        meal_plan_url=meal_plan_url,
+    )
 
     text_body = f"""
 Chef Assignment Update
@@ -256,48 +200,16 @@ def send_meal_deleted_email(
 
     subject = f"Meal removed from plan: {meal_name} on {formatted_date}"
 
-    html_body = f"""
-<!DOCTYPE html>
-<html>
-<head>
-    <style>
-        body {{ font-family: Arial, sans-serif; line-height: 1.6; color: #333; }}
-        .container {{ max-width: 600px; margin: 0 auto; padding: 20px; }}
-        .header {{ background-color: #E74C3C; color: white; padding: 20px; text-align: center; }}
-        .content {{ background-color: #f9f9f9; padding: 20px; }}
-        .meal-details {{ background-color: white; padding: 15px; margin: 15px 0; border-left: 4px solid #E74C3C; }}
-        .button {{ display: inline-block; padding: 12px 24px; background-color: #004c91; color: white !important; text-decoration: none; border-radius: 4px; margin: 15px 0; }}
-        .footer {{ text-align: center; padding: 20px; color: #666; font-size: 12px; }}
-    </style>
-</head>
-<body>
-    <div class="container">
-        <div class="header">
-            <h1>🗑️ Meal Removed from Plan</h1>
-        </div>
-        <div class="content">
-            <p>Hi {recipient_name},</p>
-
-            <p>A meal you were assigned to cook has been removed from the <strong>{household_name}</strong> meal plan:</p>
-
-            <div class="meal-details">
-                <p><strong>Meal:</strong> {meal_name}</p>
-                <p><strong>Date:</strong> {formatted_date}</p>
-                <p><strong>Type:</strong> {meal_type.capitalize()}</p>
-            </div>
-
-            <p>This meal has been deleted from the plan by another household member.</p>
-
-            <a href="{meal_plan_url}" class="button">View Meal Plan</a>
-        </div>
-        <div class="footer">
-            <p>Auto-Cart - Smart Household Grocery Management</p>
-            <p>For support: {admin_email}</p>
-        </div>
-    </div>
-</body>
-</html>
-    """
+    html_body = render_email(
+        "emails/meal_change.html",
+        kind="deleted",
+        recipient_name=recipient_name,
+        household_name=household_name,
+        meal_name=meal_name,
+        formatted_date=formatted_date,
+        meal_type=meal_type,
+        meal_plan_url=meal_plan_url,
+    )
 
     text_body = f"""
 Meal Removed from Plan
@@ -1370,105 +1282,27 @@ def _send_meal_plan_summary_email(
     subject = f"Meal Plan Updates for {household_name}"
 
     # Build HTML email body
-    html_body = f"""
-<!DOCTYPE html>
-<html>
-<head>
-    <style>
-        body {{ font-family: Arial, sans-serif; line-height: 1.6; color: #333; }}
-        .container {{ max-width: 600px; margin: 0 auto; padding: 20px; }}
-        .header {{ background-color: #004c91; color: white; padding: 20px; text-align: center; }}
-        .content {{ background-color: #f9f9f9; padding: 20px; }}
-        .section {{ margin: 20px 0; }}
-        .section-title {{ font-size: 18px; font-weight: bold; color: #004c91; margin-bottom: 10px; }}
-        .change-item {{ background-color: white; padding: 12px; margin: 8px 0; border-left: 4px solid #004c91; }}
-        .change-added {{ border-left-color: #27AE60; }}
-        .change-updated {{ border-left-color: #F39C12; }}
-        .change-deleted {{ border-left-color: #E74C3C; }}
-        .button {{ display: inline-block; padding: 12px 24px; background-color: #004c91; color: white !important; text-decoration: none; border-radius: 4px; margin: 15px 0; }}
-        .footer {{ text-align: center; padding: 20px; color: #666; font-size: 12px; }}
-    </style>
-</head>
-<body>
-    <div class="container">
-        <div class="header">
-            <h1>📅 Meal Plan Updates</h1>
-        </div>
-        <div class="content">
-            <p>Hi {recipient_name},</p>
+    def _describe(change, verb: Optional[str] = None) -> Dict[str, str]:
+        changed_by = User.query.get(change.changed_by_user_id)
+        changed_by_name = changed_by.username if changed_by else "Unknown"
+        action = verb or change.change_details or "Updated"
+        return {
+            "meal_name": change.meal_name,
+            "when": f"{change.meal_date:%A, %B %d} - {change.meal_type.capitalize()}",
+            "by": f"{action} by {changed_by_name}",
+        }
 
-            <p>Here's a summary of recent changes to the <strong>{household_name}</strong> meal plan:</p>
-    """
-
-    # Added meals
-    if added_changes:
-        html_body += f"""
-            <div class="section">
-                <div class="section-title">✅ Meals Added ({len(added_changes)})</div>
-        """
-        for change in added_changes:
-            changed_by = User.query.get(change.changed_by_user_id)
-            changed_by_name = changed_by.username if changed_by else "Unknown"
-            formatted_date = change.meal_date.strftime("%A, %B %d")
-            html_body += f"""
-                <div class="change-item change-added">
-                    <strong>{change.meal_name}</strong><br>
-                    {formatted_date} - {change.meal_type.capitalize()}<br>
-                    <small>Added by {changed_by_name}</small>
-                </div>
-            """
-        html_body += "</div>"
-
-    # Updated meals
-    if updated_changes:
-        html_body += f"""
-            <div class="section">
-                <div class="section-title">✏️ Meals Updated ({len(updated_changes)})</div>
-        """
-        for change in updated_changes:
-            changed_by = User.query.get(change.changed_by_user_id)
-            changed_by_name = changed_by.username if changed_by else "Unknown"
-            formatted_date = change.meal_date.strftime("%A, %B %d")
-            details = change.change_details or "Updated"
-            html_body += f"""
-                <div class="change-item change-updated">
-                    <strong>{change.meal_name}</strong><br>
-                    {formatted_date} - {change.meal_type.capitalize()}<br>
-                    <small>{details} by {changed_by_name}</small>
-                </div>
-            """
-        html_body += "</div>"
-
-    # Deleted meals
-    if deleted_changes:
-        html_body += f"""
-            <div class="section">
-                <div class="section-title">❌ Meals Removed ({len(deleted_changes)})</div>
-        """
-        for change in deleted_changes:
-            changed_by = User.query.get(change.changed_by_user_id)
-            changed_by_name = changed_by.username if changed_by else "Unknown"
-            formatted_date = change.meal_date.strftime("%A, %B %d")
-            html_body += f"""
-                <div class="change-item change-deleted">
-                    <strong>{change.meal_name}</strong><br>
-                    {formatted_date} - {change.meal_type.capitalize()}<br>
-                    <small>Removed by {changed_by_name}</small>
-                </div>
-            """
-        html_body += "</div>"
-
-    html_body += f"""
-            <a href="{meal_plan_url}" class="button">View Meal Plan</a>
-        </div>
-        <div class="footer">
-            <p>Auto-Cart - Smart Household Grocery Management</p>
-            <p>For support: {admin_email}</p>
-        </div>
-    </div>
-</body>
-</html>
-    """
+    html_body = render_email(
+        "emails/meal_plan_summary.html",
+        recipient_name=recipient_name,
+        household_name=household_name,
+        sections=[
+            ("✅", "Meals Added", "success", [_describe(c, "Added") for c in added_changes]),
+            ("✏️", "Meals Updated", "warning", [_describe(c) for c in updated_changes]),
+            ("❌", "Meals Removed", "error", [_describe(c, "Removed") for c in deleted_changes]),
+        ],
+        meal_plan_url=meal_plan_url,
+    )
 
     # Build text email body
     text_body = f"""
@@ -1631,43 +1465,16 @@ def _send_weekly_reminder_email(
             f"There are {planned_count} meals planned so far for the coming week."
         )
 
-    html_body = f"""
-<!DOCTYPE html>
-<html>
-<head>
-    <style>
-        body {{ font-family: Arial, sans-serif; line-height: 1.6; color: #333; }}
-        .container {{ max-width: 600px; margin: 0 auto; padding: 20px; }}
-        .header {{ background-color: #004c91; color: white; padding: 20px; text-align: center; }}
-        .content {{ background-color: #f9f9f9; padding: 20px; }}
-        .button {{ display: inline-block; padding: 12px 24px; background-color: #004c91; color: white !important; text-decoration: none; border-radius: 4px; margin: 15px 0; }}
-        .footer {{ text-align: center; padding: 20px; color: #666; font-size: 12px; }}
-    </style>
-</head>
-<body>
-    <div class="container">
-        <div class="header">
-            <h1>🗓️ Plan Your Week</h1>
-        </div>
-        <div class="content">
-            <p>Hi {recipient_name},</p>
-
-            <p>A new week starts tomorrow. Take a few minutes to build the
-            <strong>{household_name}</strong> meal plan for the week of {week_label}.</p>
-
-            <p>{status_line}</p>
-
-            <a href="{meal_plan_url}" class="button">Build My Meal Plan</a>
-        </div>
-        <div class="footer">
-            <p>Don't want these reminders? Turn them off in your <a href="{settings_url}">household settings</a>.</p>
-            <p>Auto-Cart - Smart Household Grocery Management</p>
-            <p>For support: {admin_email}</p>
-        </div>
-    </div>
-</body>
-</html>
-    """
+    html_body = render_email(
+        "emails/weekly_reminder.html",
+        recipient_name=recipient_name,
+        household_name=household_name,
+        week_label=week_label,
+        status_line=status_line,
+        planned_count=planned_count,
+        meal_plan_url=meal_plan_url,
+        settings_url=settings_url,
+    )
 
     text_body = f"""
 Plan Your Week

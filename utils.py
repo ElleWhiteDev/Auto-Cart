@@ -235,6 +235,92 @@ def validate_kroger_connection(kroger_user) -> Tuple[bool, Optional[str]]:
     return True, None
 
 
+def render_email(template_name: str, **context: Any) -> str:
+    """
+    Render an HTML email from templates/emails/ with the shared values
+    every email layout needs (support address and app link).
+    """
+    from flask import current_app, has_request_context, render_template, request
+
+    context.setdefault(
+        "support_email",
+        current_app.config.get("MAIL_DEFAULT_SENDER") or "support@autocart.com",
+    )
+    if "app_url" not in context:
+        context["app_url"] = request.url_root if has_request_context() else "/"
+    return render_template(template_name, **context)
+
+
+# Shared by the invitation and welcome emails so their feature tours stay in
+# step: (icon, heading, [(feature, description), ...])
+FEATURE_TOUR = [
+    (
+        "📖",
+        "Recipes",
+        [
+            ('Import from any URL', "AI reads the recipe page and saves the ingredients, so you don't retype anything"),
+            ('Add by hand', 'Type or paste an ingredient list and Auto-Cart sorts out quantities and units'),
+            ('Notes and sources', 'Keep your tweaks and a link back to the original'),
+            ('Similar Recipes', "Get ideas for meals that reuse ingredients you're already buying, so your list stays short"),
+        ],
+    ),
+    (
+        "📅",
+        "Meal Planning",
+        [
+            ('Weekly planner', 'Plan breakfast, lunch, and dinner across the week'),
+            ('Assign cooks', 'Put one or more people on each meal, and they get notified'),
+            ('Custom meals', 'Add "takeout" or "leftovers" without needing a recipe'),
+            ('Helpful reminders', 'A daily summary of plan changes and a Sunday evening nudge to plan the week ahead (you can turn either off)'),
+        ],
+    ),
+    (
+        "🛍️",
+        "Shopping",
+        [
+            ('One smart list', 'Matching ingredients are combined ("1 cup milk" + "2 cups milk" = "3 cups milk")'),
+            ('Edit anything', 'Change quantities, units, or names right in the list, or add extra items'),
+            ('Kroger cart export', 'Connect your Kroger account and fill your pickup or delivery cart in one click'),
+            ('Shopping Mode', 'A live checklist for the store that the whole household can shop from at once'),
+            ('Email your list', "Send it to anyone, even if they don't use Auto-Cart"),
+        ],
+    ),
+    (
+        "👨‍👩‍👧",
+        "Households",
+        [
+            ('Share with your people', 'Family, roommates, or a vacation home each get their own recipes, plans, and lists'),
+            ('Real-time sync', 'When someone edits a recipe or checks off an item, everyone sees it right away'),
+            ('Belong to more than one', 'Switch between households whenever you need to'),
+        ],
+    ),
+    (
+        "🗣️",
+        "Hands-Free and On the Go",
+        [
+            ('Alexa', 'Enable the Auto-Cart skill and say "Alexa, tell auto pantry to add eggs" to update your list hands-free'),
+            ('Works great on your phone', 'Add Auto-Cart to your home screen and it opens like an app'),
+        ],
+    ),
+]
+
+
+def _feature_tour_text() -> str:
+    """Plain-text version of the feature tour."""
+    lines = ["A CLOSER LOOK AT WHAT YOU CAN DO", ""]
+    for _icon, heading, items in FEATURE_TOUR:
+        lines.append(heading.upper())
+        lines.extend(f"• {feature} - {text}" for feature, text in items)
+        lines.append("")
+    return "\n".join(lines)
+
+
+def _steps_text(steps: List[Tuple[str, str]]) -> str:
+    """Plain-text version of the numbered "Get Started" steps."""
+    lines = [f"{n}. {title} {text}" for n, (title, text) in enumerate(steps, start=1)]
+    return "GET STARTED IN 3 STEPS\n" + "\n".join(lines)
+
+
 def send_generic_invitation_email(
     recipient_email: str,
     recipient_name: Optional[str] = None,
@@ -253,175 +339,50 @@ def send_generic_invitation_email(
     from extensions import mail
     from logging_config import logger
 
-    # Build registration URL
     base_url = request.url_root.rstrip("/")
     register_url = f"{base_url}/register"
-
-    # Get response email from config
-    response_email = current_app.config.get(
-        "MAIL_DEFAULT_SENDER", "support@autocart.com"
+    response_email = (
+        current_app.config.get("MAIL_DEFAULT_SENDER") or "support@autocart.com"
     )
 
-    # Names are user-supplied: escape them so they can't inject HTML/links
-    from markupsafe import escape
-
-    recipient_name = str(escape(recipient_name)) if recipient_name else None
-    sender_name = str(escape(sender_name)) if sender_name else None
-
-    # Personalize greeting if name provided
     greeting = f"Hi {recipient_name}" if recipient_name else "Hi there"
-
-    # Personalize opening line if sender name provided
     if sender_name:
         opening_line = f"{sender_name} wanted to share Auto-Cart with you - it's a free web app for organizing recipes, planning meals, and managing pantry lists. It's been a game-changer for keeping the kitchen organized!"
     else:
         opening_line = "I wanted to share Auto-Cart with you - it's a free web app I've been using to organize recipes, plan meals, and manage pantry lists. It's been a game-changer for keeping my kitchen organized!"
 
+    steps = [
+        ("Add your recipes.", "Paste a link from any recipe site and Auto-Cart pulls out the ingredients for you, or type in a family favorite."),
+        (
+            "Plan your week.",
+            'Drop recipes (or simple meals like "leftovers") onto the meal planner '
+            "and choose who's cooking.",
+        ),
+        ("Shop.", "Auto-Cart builds one combined list from the whole week. Send it to your Kroger cart in one click, or take it to the store in Shopping Mode."),
+    ]
+
     subject = "Check out Auto-Cart - Your Kitchen's New Best Friend!"
 
-    # HTML body; keep its content in step with text_body below
-    html_body = f"""
-    <html>
-    <head>
-        <style>
-            body {{ font-family: Arial, sans-serif; line-height: 1.6; color: #333; }}
-            .container {{ max-width: 600px; margin: 0 auto; padding: 20px; }}
-            .header {{ background: linear-gradient(135deg, #004c91 0%, #1e6bb8 100%); color: white; padding: 30px 20px; text-align: center; border-radius: 5px 5px 0 0; }}
-            .content {{ background-color: #f9f9f9; padding: 30px; border: 1px solid #ddd; }}
-            .button {{ display: inline-block; padding: 12px 24px; background-color: #004c91; color: white !important; text-decoration: none; border-radius: 5px; margin: 20px 0; font-weight: 600; }}
-            .features {{ background-color: white; padding: 20px; margin: 20px 0; border-left: 4px solid #004c91; border-radius: 5px; }}
-            .features h4 {{ color: #004c91; margin: 18px 0 6px 0; }}
-            .features h4:first-of-type {{ margin-top: 4px; }}
-            .features ul {{ margin: 0; padding-left: 20px; }}
-            .steps {{ background-color: white; padding: 20px; margin: 20px 0; border-radius: 5px; border: 1px solid #ddd; }}
-            .step {{ margin: 12px 0; }}
-            .step-num {{ display: inline-block; width: 26px; height: 26px; line-height: 26px; text-align: center; border-radius: 50%; background-color: #004c91; color: white; font-weight: 700; margin-right: 8px; }}
-            .footer {{ text-align: center; padding: 20px; color: #999; font-size: 12px; }}
-        </style>
-    </head>
-    <body>
-        <div class="container">
-            <div class="header">
-                <h1>Welcome to Auto-Cart!</h1>
-            </div>
-            <div class="content">
-                <p><strong>{greeting}!</strong></p>
-                <p>{opening_line}</p>
+    html_body = render_email(
+        "emails/invite.html",
+        greeting=greeting,
+        opening_line=opening_line,
+        steps=steps,
+        feature_tour=FEATURE_TOUR,
+        register_url=register_url,
+    )
 
-                <div class="steps">
-                    <h3>🚀 Get Started in 3 Steps</h3>
-                    <div class="step"><span class="step-num">1</span><strong>Add your recipes.</strong> Paste a link from any recipe site and Auto-Cart pulls out the ingredients for you, or type in a family favorite.</div>
-                    <div class="step"><span class="step-num">2</span><strong>Plan your week.</strong> Drop recipes (or simple meals like "leftovers") onto the meal planner and choose who's cooking.</div>
-                    <div class="step"><span class="step-num">3</span><strong>Shop.</strong> Auto-Cart builds one combined list from the whole week. Send it to your Kroger cart in one click, or take it to the store in Shopping Mode.</div>
-                </div>
-
-                <div style="text-align: center; margin: 30px 0;">
-                    <a href="{register_url}" class="button">Try Auto-Cart Free</a>
-                </div>
-
-                <p style="text-align: center; color: #666; font-size: 14px;">
-                    It's completely free to use - no credit card required!
-                </p>
-
-                <div class="features">
-                    <h3>🛒 A Closer Look at What You Can Do</h3>
-
-                    <h4>📖 Recipes</h4>
-                    <ul>
-                        <li><strong>Import from any URL</strong> - AI reads the recipe page and saves the ingredients, so you don't retype anything</li>
-                        <li><strong>Add by hand</strong> - Type or paste an ingredient list and Auto-Cart sorts out quantities and units</li>
-                        <li><strong>Notes and sources</strong> - Keep your tweaks and a link back to the original</li>
-                        <li><strong>Similar Recipes</strong> - Get ideas for meals that reuse ingredients you're already buying, so your list stays short</li>
-                    </ul>
-
-                    <h4>📅 Meal Planning</h4>
-                    <ul>
-                        <li><strong>Weekly planner</strong> - Plan breakfast, lunch, and dinner across the week</li>
-                        <li><strong>Assign cooks</strong> - Put one or more people on each meal, and they get notified</li>
-                        <li><strong>Custom meals</strong> - Add "takeout" or "leftovers" without needing a recipe</li>
-                        <li><strong>Helpful reminders</strong> - A daily summary of plan changes and a Sunday evening nudge to plan the week ahead (you can turn either off)</li>
-                    </ul>
-
-                    <h4>🛍️ Shopping</h4>
-                    <ul>
-                        <li><strong>One smart list</strong> - Matching ingredients are combined ("1 cup milk" + "2 cups milk" = "3 cups milk")</li>
-                        <li><strong>Edit anything</strong> - Change quantities, units, or names right in the list, or add extra items</li>
-                        <li><strong>Kroger cart export</strong> - Connect your Kroger account and fill your pickup or delivery cart in one click</li>
-                        <li><strong>Shopping Mode</strong> - A live checklist for the store that the whole household can shop from at once</li>
-                        <li><strong>Email your list</strong> - Send it to anyone, even if they don't use Auto-Cart</li>
-                    </ul>
-
-                    <h4>👨‍👩‍👧 Households</h4>
-                    <ul>
-                        <li><strong>Share with your people</strong> - Family, roommates, or a vacation home each get their own recipes, plans, and lists</li>
-                        <li><strong>Real-time sync</strong> - When someone edits a recipe or checks off an item, everyone sees it right away</li>
-                        <li><strong>Belong to more than one</strong> - Switch between households whenever you need to</li>
-                    </ul>
-
-                    <h4>🗣️ Hands-Free and On the Go</h4>
-                    <ul>
-                        <li><strong>Alexa</strong> - Enable the Auto-Cart skill and say "Alexa, tell auto pantry to add eggs" to update your list hands-free</li>
-                        <li><strong>Works great on your phone</strong> - Add Auto-Cart to your home screen and it opens like an app</li>
-                    </ul>
-                </div>
-
-                <div style="text-align: center; margin: 30px 0 10px 0;">
-                    <a href="{register_url}" class="button">Create Your Free Account</a>
-                </div>
-            </div>
-            <div class="footer">
-                <p>This invitation was sent from Auto-Cart</p>
-                <p>Questions? Reply to <a href="mailto:{response_email}">{response_email}</a></p>
-            </div>
-        </div>
-    </body>
-    </html>
-    """
-
-    # Create plain text version
     text_body = f"""
 {greeting}!
 
 {opening_line}
 
-GET STARTED IN 3 STEPS
-1. Add your recipes. Paste a link from any recipe site and Auto-Cart pulls out the ingredients for you, or type in a family favorite.
-2. Plan your week. Drop recipes (or simple meals like "leftovers") onto the meal planner and choose who's cooking.
-3. Shop. Auto-Cart builds one combined list from the whole week. Send it to your Kroger cart in one click, or take it to the store in Shopping Mode.
+{_steps_text(steps)}
 
 Try Auto-Cart free at: {register_url}
 (No credit card required!)
 
-A CLOSER LOOK AT WHAT YOU CAN DO
-
-RECIPES
-• Import from any URL - AI reads the recipe page and saves the ingredients, so you don't retype anything
-• Add by hand - Type or paste an ingredient list and Auto-Cart sorts out quantities and units
-• Notes and sources - Keep your tweaks and a link back to the original
-• Similar Recipes - Get ideas for meals that reuse ingredients you're already buying, so your list stays short
-
-MEAL PLANNING
-• Weekly planner - Plan breakfast, lunch, and dinner across the week
-• Assign cooks - Put one or more people on each meal, and they get notified
-• Custom meals - Add "takeout" or "leftovers" without needing a recipe
-• Helpful reminders - A daily summary of plan changes and a Sunday evening nudge to plan the week ahead (you can turn either off)
-
-SHOPPING
-• One smart list - Matching ingredients are combined ("1 cup milk" + "2 cups milk" = "3 cups milk")
-• Edit anything - Change quantities, units, or names right in the list, or add extra items
-• Kroger cart export - Connect your Kroger account and fill your pickup or delivery cart in one click
-• Shopping Mode - A live checklist for the store that the whole household can shop from at once
-• Email your list - Send it to anyone, even if they don't use Auto-Cart
-
-HOUSEHOLDS
-• Share with your people - Family, roommates, or a vacation home each get their own recipes, plans, and lists
-• Real-time sync - When someone edits a recipe or checks off an item, everyone sees it right away
-• Belong to more than one - Switch between households whenever you need to
-
-HANDS-FREE AND ON THE GO
-• Alexa - Enable the Auto-Cart skill and say "Alexa, tell auto pantry to add eggs" to update your list hands-free
-• Works great on your phone - Add Auto-Cart to your home screen and it opens like an app
-
+{_feature_tour_text()}
 Create your free account: {register_url}
 
 ---
@@ -435,3 +396,63 @@ Questions? Reply to {response_email}
 
     mail.send(msg)
     logger.info(f"Generic invitation email sent to {recipient_email}")
+
+
+def send_welcome_email(user: Any) -> None:
+    """
+    Send the welcome email a person gets right after creating an account.
+
+    Args:
+        user: The newly registered User (needs .email and .username)
+    """
+    from flask import request, current_app
+    from flask_mail import Message
+    from extensions import mail
+    from logging_config import logger
+
+    app_url = request.url_root.rstrip("/") + "/"
+    response_email = (
+        current_app.config.get("MAIL_DEFAULT_SENDER") or "support@autocart.com"
+    )
+
+    greeting = f"Hi {user.username}" if user.username else "Hi there"
+
+    steps = [
+        ("Set up your household.", "Create a new household, or join one a family member or roommate already started, so you can share recipes, plans, and lists."),
+        ("Add your recipes.", "Paste a link from any recipe site and Auto-Cart pulls out the ingredients for you, or type in a family favorite."),
+        ("Plan and shop.", "Drop recipes onto the meal planner and Auto-Cart builds one combined list from the whole week. Send it to your Kroger cart in one click, or take it to the store in Shopping Mode."),
+    ]
+
+    subject = "Welcome to Auto-Cart - here's how to get started"
+
+    html_body = render_email(
+        "emails/welcome.html",
+        greeting=greeting,
+        steps=steps,
+        feature_tour=FEATURE_TOUR,
+        app_url=app_url,
+    )
+
+    text_body = f"""
+{greeting}!
+
+Thanks for creating your Auto-Cart account. You're all set to start organizing recipes, planning meals, and building your shopping list in one place. Here's the quickest way to get going.
+
+{_steps_text(steps)}
+
+Open Auto-Cart: {app_url}
+
+{_feature_tour_text()}
+Have a question or an idea? Just reply to this email, we'd love to hear from you.
+
+---
+You're receiving this because you created an Auto-Cart account.
+Questions? Reply to {response_email}
+    """
+
+    msg = Message(
+        subject=subject, recipients=[user.email], html=html_body, body=text_body
+    )
+
+    mail.send(msg)
+    logger.info(f"Welcome email sent to user {user.id}")

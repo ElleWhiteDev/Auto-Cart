@@ -1,0 +1,21 @@
+{#- Pantry list plus any selected recipes.
+    pantry_items = [(text, is_staple)], recipes = [recipe dicts] -#}
+{% extends "emails/base.html" %}
+{% block title %}Your Pantry List & Recipes{% endblock %}
+{% block icon %}🛒{% endblock %}
+{% block icon_tone %}accent{% endblock %}
+{% block subtitle %}{{ grocery_list_name }}{% endblock %}
+{% block preheader %}{{ pantry_items | length }} items on {{ grocery_list_name }}.{% endblock %}
+{% block content %}
+{% call ui.section("Pantry List: " ~ grocery_list_name, "🛒", "accent") %}
+{%- if pantry_items %}
+{{ ui.item_list(pantry_items) }}
+{%- else %}
+<p style="margin: 0; color: #64748b;">The pantry list is currently empty.</p>
+{%- endif %}
+{% endcall %}
+
+{%- for recipe in recipes %}
+{{ ui.recipe(recipe) }}
+{%- endfor %}
+{% endblock %}

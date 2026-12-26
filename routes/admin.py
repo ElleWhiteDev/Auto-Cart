@@ -418,7 +418,7 @@ def send_feature_announcement_email(recipient_email: str, recipient_name: str) -
 
     # Render HTML email from template
     html_body = render_template(
-        "feature_announcement_email.html",
+        "emails/feature_announcement.html",
         recipient_name=recipient_name,
         meal_plan_url=meal_plan_url,
         homepage_url=homepage_url,

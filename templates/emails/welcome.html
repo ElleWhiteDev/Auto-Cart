@@ -1,0 +1,18 @@
+{% extends "emails/base.html" %}
+{% block title %}Welcome to Auto-Cart!{% endblock %}
+{% block icon %}👋{% endblock %}
+{% block subtitle %}Your account is ready{% endblock %}
+{% block preheader %}Here's the quickest way to get going with Auto-Cart.{% endblock %}
+{% block content %}
+<p style="margin: 0 0 14px 0; font-weight: 600; color: #0f172a;">{{ greeting }}!</p>
+<p style="margin: 0 0 14px 0;">Thanks for creating your Auto-Cart account. You're all set to start organizing recipes, planning meals, and building your shopping list in one place. Here's the quickest way to get going.</p>
+
+{{ ui.steps(steps) }}
+
+{{ ui.button(app_url, "Open Auto-Cart") }}
+
+{{ ui.feature_tour(feature_tour) }}
+
+<p style="margin: 0;">Have a question or an idea? Just reply to this email, we'd love to hear from you.</p>
+{% endblock %}
+{% block footer_note %}You're receiving this because you created an Auto-Cart account.{% endblock %}

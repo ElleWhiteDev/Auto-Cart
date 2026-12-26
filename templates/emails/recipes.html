@@ -1,0 +1,11 @@
+{% extends "emails/base.html" %}
+{% block title %}Your Recipes{% endblock %}
+{% block icon %}📖{% endblock %}
+{% block subtitle %}{{ recipes | length }} recipe{{ "" if recipes | length == 1 else "s" }}{% endblock %}
+{% block content %}
+{%- for recipe in recipes %}
+{{ ui.recipe(recipe) }}
+{%- else %}
+{% call ui.callout("neutral") %}No recipes selected.{% endcall %}
+{%- endfor %}
+{% endblock %}

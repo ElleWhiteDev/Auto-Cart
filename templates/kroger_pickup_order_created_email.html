@@ -1,166 +1,36 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <title>Kroger Pickup Order Created</title>
-    <style>
-        body {
-            font-family: Arial, sans-serif;
-            line-height: 1.6;
-            color: #333;
-            background-color: #f8f9fa;
-            margin: 0;
-            padding: 0;
-        }
-        .container {
-            max-width: 600px;
-            margin: 20px auto;
-            background-color: #ffffff;
-            border-radius: 8px;
-            overflow: hidden;
-            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
-        }
-        .header {
-            background: linear-gradient(135deg, #004c91 0%, #1e6bb8 100%);
-            color: white;
-            padding: 30px 20px;
-            text-align: center;
-        }
-        .header h1 {
-            margin: 0;
-            font-size: 28px;
-            font-weight: bold;
-        }
-        .header .icon {
-            font-size: 42px;
-            margin-bottom: 10px;
-        }
-        .content {
-            padding: 30px 20px;
-            background-color: #f9f9f9;
-        }
-        .details-card {
-            background-color: white;
-            padding: 20px;
-            margin: 20px 0;
-            border-left: 4px solid #004c91;
-            border-radius: 5px;
-        }
-        .details-card h2 {
-            color: #004c91;
-            margin-top: 0;
-            font-size: 20px;
-        }
-        .grocery-section {
-            background-color: white;
-            padding: 20px;
-            margin: 20px 0;
-            border-left: 4px solid #ff6600;
-            border-radius: 5px;
-        }
-        .grocery-section h2 {
-            color: #ff6600;
-            margin-top: 0;
-            font-size: 20px;
-        }
-        .grocery-list {
-            margin: 0;
-            padding-left: 20px;
-        }
-        .grocery-list li {
-            margin-bottom: 8px;
-        }
-        .skipped-section {
-            background-color: #fff8e8;
-            padding: 20px;
-            margin: 20px 0;
-            border-left: 4px solid #c75000;
-            border-radius: 5px;
-        }
-        .skipped-section h2 {
-            color: #c75000;
-            margin-top: 0;
-            font-size: 20px;
-        }
-        .cta-button {
-            display: inline-block;
-            background-color: #c75000;
-            color: white !important;
-            text-decoration: none;
-            padding: 12px 24px;
-            border-radius: 6px;
-            font-weight: bold;
-            margin-top: 10px;
-        }
-        .footer {
-            text-align: center;
-            padding: 20px;
-            color: #495057;
-            font-size: 13px;
-            background-color: #f9f9f9;
-            border-top: 1px solid #ddd;
-        }
-        .footer a {
-            color: #1e6bb8;
-            text-decoration: none;
-        }
-    </style>
-</head>
-<body>
-    <div class="container">
-        <div class="header">
-            <div class="icon">🛒</div>
-            <h1>Kroger Pickup Order Created</h1>
-        </div>
-        <div class="content">
-            <p>Hi {{ recipient_name }},</p>
-            <p><strong>{{ created_by_name }}</strong> created a Kroger pickup order for the <strong>{{ household_name }}</strong> household.</p>
+{% extends "emails/base.html" %}
+{% block title %}Kroger Pickup Order Created{% endblock %}
+{% block icon %}🛒{% endblock %}
+{% block icon_tone %}accent{% endblock %}
+{% block subtitle %}{{ household_name }} household{% endblock %}
+{% block preheader %}{{ created_by_name }} sent the pantry list to Kroger.{% endblock %}
+{% block content %}
+<p style="margin: 0 0 14px 0;">Hi {{ recipient_name }},</p>
+<p style="margin: 0 0 14px 0;"><strong style="color: #0f172a;">{{ created_by_name }}</strong> created a Kroger pickup order for the <strong style="color: #0f172a;">{{ household_name }}</strong> household.</p>
 
-            <div class="details-card">
-                <h2>Order Update</h2>
-                <p><strong>Household:</strong> {{ household_name }}</p>
-                <p><strong>Pantry List:</strong> {{ grocery_list_name }}</p>
-                <p><strong>Created By:</strong> {{ created_by_name }}</p>
-                <p><strong>List Status:</strong> {{ grocery_list_status }}</p>
-            </div>
+{% call ui.section("Order Update", "📦", "accent") %}
+{{ ui.details([("Household", household_name), ("Pantry list", grocery_list_name), ("Created by", created_by_name), ("List status", grocery_list_status)]) }}
+{% endcall %}
 
-            {% if skipped_items %}
-            <div class="skipped-section">
-                <h2>Skipped Items</h2>
-                <p>These items could not be sent to Kroger and still need attention:</p>
-                <ul class="grocery-list">
-                    {% for skipped_item in skipped_items %}
-                    <li>{{ skipped_item }}</li>
-                    {% endfor %}
-                </ul>
-            </div>
-            {% endif %}
+{%- if skipped_items %}
+{% call ui.section("Skipped Items", "⚠️", "warning") %}
+<p style="margin: 0 0 6px 0; font-size: 14px; color: #b45309;">These items could not be sent to Kroger and still need attention:</p>
+{{ ui.item_list(skipped_items) }}
+{% endcall %}
+{%- endif %}
 
-            {% if include_grocery_list %}
-            <div class="grocery-section">
-                <h2>Included Pantry List</h2>
-                {% if grocery_list_items %}
-                <ul class="grocery-list">
-                    {% for grocery_item in grocery_list_items %}
-                    <li>{{ grocery_item }}</li>
-                    {% endfor %}
-                </ul>
-                {% else %}
-                <p style="margin-bottom: 0;">The pantry list is currently empty.</p>
-                {% endif %}
-            </div>
-            {% endif %}
+{%- if include_grocery_list %}
+{% call ui.section("Included Pantry List", "📝") %}
+{%- if grocery_list_items %}
+{{ ui.item_list(grocery_list_items) }}
+{%- else %}
+<p style="margin: 0; color: #64748b;">The pantry list is currently empty.</p>
+{%- endif %}
+{% endcall %}
+{%- endif %}
 
-            <div style="text-align: center;">
-                <a href="{{ homepage_url }}" class="cta-button">Open Auto-Cart</a>
-            </div>
+{{ ui.button(homepage_url, "Open Auto-Cart", "accent") }}
 
-            <p style="margin-top: 30px;">Thanks for planning together!</p>
-            <p><strong>— The Auto-Cart Team</strong></p>
-        </div>
-        <div class="footer">
-            <p>You're receiving this because you're a member of the {{ household_name }} household on Auto-Cart.</p>
-            <p><a href="{{ homepage_url }}">Visit Auto-Cart</a> | <a href="{{ household_settings_url }}">Household Settings</a></p>
-        </div>
-    </div>
-</body>
-</html>
+<p style="margin: 24px 0 0 0;">Thanks for planning together!<br><strong style="color: #0f172a;">The Auto-Cart Team</strong></p>
+{% endblock %}
+{% block footer_note %}You're receiving this because you're a member of the {{ household_name }} household on Auto-Cart. <a href="{{ household_settings_url }}" style="color: #64748b; text-decoration: underline;">Household settings</a>{% endblock %}

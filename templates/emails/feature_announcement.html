@@ -1,0 +1,31 @@
+{% extends "emails/base.html" %}
+{% block title %}New: Tags, Staples & Recipe Sharing{% endblock %}
+{% block icon %}🎉{% endblock %}
+{% block subtitle %}What's new in Auto-Cart{% endblock %}
+{% block preheader %}Pantry staples, recipe tags, sharing between households, and A–Z sort.{% endblock %}
+{% block content %}
+<p style="margin: 0 0 14px 0; font-weight: 600; color: #0f172a;">Hey {{ recipient_name }}!</p>
+<p style="margin: 0 0 14px 0;">We’ve been busy — here’s what’s new in Auto-Cart this week.</p>
+
+{% call ui.section("Pantry Staples", "⭐", "accent") %}
+<p style="margin: 0; font-size: 14px; color: #475569;">Mark any pantry list item as a staple — things like olive oil, garlic, or butter that you always have on hand. Staple items stay visible on your list but appear dimmed so you know you don’t need to buy them. Tap the star icon next to any ingredient to toggle it.</p>
+{% endcall %}
+
+{% call ui.section("Recipe Tags", "🏷️") %}
+<p style="margin: 0; font-size: 14px; color: #475569;">Organize your recipe box with tags like <strong>quick</strong>, <strong>vegetarian</strong>, or <strong>weeknight</strong>. Open any recipe to add tags, then use the filter bar above your recipe list to instantly narrow down what’s shown. Great for when the recipe box starts to grow.</p>
+{% endcall %}
+
+{% call ui.section("Recipe Sharing Between Households", "🔀") %}
+<p style="margin: 0; font-size: 14px; color: #475569;">Belong to more than one household? Open any recipe and use the <strong>Export to Other Households</strong> section to copy it across — handy for sharing a family favourite from your home household to your vacation house or a roommate’s group.</p>
+{% endcall %}
+
+{% call ui.section("A–Z Pantry Sort", "🔤") %}
+<p style="margin: 0; font-size: 14px; color: #475569;">Use the new sort buttons in the pantry list header to switch between default order and alphabetical. No page reload — the list re-sorts instantly.</p>
+{% endcall %}
+
+<p style="margin: 0;">All of these are live now. Head over and give them a try!</p>
+{{ ui.button(homepage_url, "Open Auto-Cart") }}
+
+<p style="margin: 24px 0 0 0;">Happy cooking! 🍳<br><strong style="color: #0f172a;">The Auto-Cart Team</strong></p>
+{% endblock %}
+{% block footer_note %}You're receiving this because you have an Auto-Cart account. <a href="{{ profile_url }}" style="color: #64748b; text-decoration: underline;">Manage your profile</a>{% endblock %}

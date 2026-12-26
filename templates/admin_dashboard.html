@@ -160,7 +160,7 @@
 				<p style="color: var(--gray-600); margin: 0; font-size: var(--text-sm);">
 					<i class="fas fa-info-circle"></i>
 					Sends the latest feature announcement email to all registered users.
-					Update <code>templates/feature_announcement_email.html</code> before sending.
+					Update <code>templates/emails/feature_announcement.html</code> before sending.
 				</p>
 			</div>
 			<form method="POST" action="{{ url_for('admin.send_feature_announcement') }}" style="display: inline;"
