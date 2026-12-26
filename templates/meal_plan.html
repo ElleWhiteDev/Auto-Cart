@@ -375,6 +375,10 @@
 		</div>
 	</div>
 
+	<p id="dinners-done" class="dinners-done"{% if dinner_planned %} data-dinner-planned{% endif %} hidden>
+		<span aria-hidden="true">🍽️</span> Seven dinners planned. Nobody has to ask &ldquo;what&rsquo;s for dinner?&rdquo;
+	</p>
+
 	<nav class="week-strip" aria-label="Jump to day">
 		{% for date, meals in meal_plan.items() %}
 		<a href="#day-{{ date.strftime('%Y-%m-%d') }}" class="{% if date == today %}is-today{% endif %}{% if meals['breakfast'] or meals['lunch'] or meals['dinner'] %} has-meals{% endif %}" aria-label="{{ date.strftime('%A %B %d') }}">
@@ -955,6 +959,7 @@ document.addEventListener('DOMContentLoaded', function() {
 		if (!notificationAnchor) return;
 
 		notificationAnchor.innerHTML = '';
+		setTimeout(() => Whimsy.checkDinners(), 0); // after the moved card has landed
 
 		const flashDiv = document.createElement('div');
 		flashDiv.className = 'alert alert-success';
@@ -1127,6 +1132,9 @@ document.addEventListener('DOMContentLoaded', function() {
 					const weekdayLabel = getWeekdayLabel(targetDate);
 					const destinationLabel = weekdayLabel ? `${weekdayLabel} ${mealLabel}` : mealLabel;
 					showPlannerSuccess(`Meal moved to ${destinationLabel}.`);
+					if (targetMealType === 'dinner' && originalParent.dataset.mealType !== 'dinner') {
+						Whimsy.dinnerPlanned();
+					}
 				} catch (err) {
 					alert(err.message || 'Could not move meal. Please try again.');
 				}

@@ -43,6 +43,9 @@ from utils import (
 from logging_config import logger
 from typing import Union, Dict, Any, Tuple, Optional
 
+# Session flag: the next meal plan page view throws confetti
+DINNER_PLANNED_KEY = "dinner_planned"
+
 meal_plan_bp = Blueprint("meal_plan", __name__)
 
 
@@ -306,6 +309,7 @@ def meal_plan() -> Union[str, Response]:
         recipes=recipes,
         household_users=household_users,
         today=today,
+        dinner_planned=session.pop(DINNER_PLANNED_KEY, False),
     )
 
 
@@ -427,6 +431,8 @@ def add_meal_plan_entry() -> Response:
                             )
 
         flash("Meal added to plan!", "success")
+        if entry.meal_type == "dinner":
+            session[DINNER_PLANNED_KEY] = True
     except Exception as e:
         db.session.rollback()
         logger.error(f"Error adding meal plan entry: {e}", exc_info=True)
@@ -1050,6 +1056,7 @@ def apply_similar_recipes() -> Any:
         return jsonify({"success": False, "error": "No recipes selected"}), 400
 
     added_count = 0
+    dinner_added = False
     for recipe_data in selected_recipes:
         try:
             recipe_id = int(recipe_data.get("recipe_id"))
@@ -1088,8 +1095,11 @@ def apply_similar_recipes() -> Any:
                 entry.assigned_cooks.append(cook)
 
         added_count += 1
+        dinner_added = dinner_added or meal_type == "dinner"
 
     db.session.commit()
+    if dinner_added:
+        session[DINNER_PLANNED_KEY] = True
     return jsonify(
         {
             "success": True,

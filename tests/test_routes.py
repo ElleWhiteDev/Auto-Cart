@@ -756,6 +756,28 @@ class TestGroceryListRoutes:
 class TestMealPlanRoutes:
     """Tests for meal plan routes."""
 
+    @pytest.mark.parametrize("meal_type, celebrates", [("dinner", True), ("lunch", False)])
+    @pytest.mark.parametrize("via", ["form", "similar_recipes"])
+    def test_planning_a_dinner_celebrates_once(
+        self, authenticated_client, sample_household, sample_recipe, via, meal_type, celebrates
+    ):
+        """Each planned dinner flags confetti for the next page view only."""
+        meal = {
+            "recipe_id": str(sample_recipe.id),
+            "date": date.today().isoformat(),
+            "meal_type": meal_type,
+        }
+        for _ in range(2):  # every time, not just the first
+            if via == "form":
+                authenticated_client.post("/meal-plan/add", data=meal)
+            else:
+                authenticated_client.post(
+                    "/meal-plan/apply-similar-recipes", json={"recipes": [meal]}
+                )
+            page = authenticated_client.get("/meal-plan").data
+            assert (b"data-dinner-planned" in page) is celebrates
+            assert b"data-dinner-planned" not in authenticated_client.get("/meal-plan").data
+
     def test_daily_summary_route_sends_pending_updates(
         self, client, db_session, monkeypatch, sample_household, sample_user
     ):
@@ -1735,6 +1757,14 @@ class TestUtilityRoutes:
         """Test that 404 errors are handled gracefully."""
         response = client.get("/nonexistent-page-12345")
         assert response.status_code == 404
+        assert b"every aisle" in response.data
+
+    def test_404_page_when_logged_in(self, authenticated_client, sample_household):
+        """The page also renders with the full signed-in navigation."""
+        response = authenticated_client.get("/nonexistent-page-12345")
+        assert response.status_code == 404
+        assert b"every aisle" in response.data
+        assert b"tabbar" in response.data
 
     def test_health_check(self, client):
         """Test basic application health."""

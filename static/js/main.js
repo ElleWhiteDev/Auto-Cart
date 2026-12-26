@@ -222,7 +222,8 @@ const RecipeManager = {
         const btn = document.getElementById('extract-ai-btn');
         const spinner = document.getElementById('extract-spinner');
 
-        UIUtils.setButtonLoading(btn, true, 'Extracting...');
+        UIUtils.setButtonLoading(btn, true, 'Reading the recipe…');
+        const stopChatter = Whimsy.chatter(btn, Whimsy.READING_LINES);
         if (spinner) spinner.classList.remove('d-none');
 
         try {
@@ -246,6 +247,7 @@ const RecipeManager = {
             console.error('Recipe extraction error:', error);
             UIUtils.showFlashMessage('Network error. Please try again.', 'danger');
         } finally {
+            stopChatter();
             UIUtils.setButtonLoading(btn, false);
             if (spinner) spinner.classList.add('d-none');
         }
@@ -271,7 +273,8 @@ const RecipeManager = {
         const btn = document.getElementById('standardize-btn');
         const spinner = document.getElementById('standardize-spinner');
 
-        UIUtils.setButtonLoading(btn, true, 'Standardizing...');
+        UIUtils.setButtonLoading(btn, true, 'Tidying up…');
+        const stopChatter = Whimsy.chatter(btn, Whimsy.TIDYING_LINES);
         if (spinner) spinner.classList.remove('d-none');
 
         try {
@@ -295,6 +298,7 @@ const RecipeManager = {
             console.error('Ingredient standardization error:', error);
             UIUtils.showFlashMessage('Network error. Please try again.', 'danger');
         } finally {
+            stopChatter();
             UIUtils.setButtonLoading(btn, false);
             if (spinner) spinner.classList.add('d-none');
         }
@@ -387,6 +391,19 @@ const Whimsy = {
         'You already have garlic. You always have garlic. 🧄',
         'A tiny snack is a perfectly good plan. 🍪'
     ],
+    READING_LINES: [
+        'Skipping the life story…',
+        'Scrolling past the ads…',
+        'Finding the actual recipe…',
+        'Counting the garlic cloves…',
+        'Decoding “a pinch”…'
+    ],
+    TIDYING_LINES: [
+        'Lining up the spices…',
+        'Leveling the teaspoons…',
+        'Alphabetizing nothing…',
+        'Wiping down the counter…'
+    ],
     CELEBRATE_KEY: 'celebrateListDone',
 
     random(min, max) { return min + Math.random() * (max - min); },
@@ -462,6 +479,60 @@ const Whimsy = {
         ])();
     },
 
+    /** Swap the text of a loading button every few seconds. Returns a stop function. */
+    chatter(button, lines) {
+        let next = 0;
+        const timer = setInterval(() => {
+            // The spinner stays put; only the text after it changes
+            if (button.lastChild) button.lastChild.textContent = ` ${lines[next++ % lines.length]}`;
+        }, 2600);
+        return () => clearInterval(timer);
+    },
+
+    /** Uses the visitor's own clock, so it's right in every time zone. */
+    greet() {
+        const el = document.getElementById('home-greeting');
+        if (!el) return;
+        const hour = new Date().getHours();
+        let hello = '🌙 Midnight snack';
+        if (hour >= 5 && hour < 12) hello = '🍳 Good morning';
+        else if (hour >= 12 && hour < 17) hello = '🥪 Good afternoon';
+        else if (hour >= 17 && hour < 22) hello = '🍝 Good evening';
+        el.textContent = `${hello}, ${el.dataset.name}${hello.includes('snack') ? '?' : '!'} `;
+    },
+
+    /** Shopping mode reloads after each tick, so roll the cart on from where it last was. */
+    rollCart() {
+        const track = document.querySelector('.cart-track');
+        if (!track) return;
+        const key = `cartProgress:${track.dataset.listId}`;
+        const now = track.style.getPropertyValue('--pct');
+        let before = null;
+        try {
+            before = sessionStorage.getItem(key);
+            sessionStorage.setItem(key, now);
+        } catch (e) { /* storage blocked: the cart just starts in place */ }
+        if (before === null || before === now || this.reducedMotion()) return;
+        track.classList.add('is-parked');
+        track.style.setProperty('--pct', before);
+        track.getBoundingClientRect();
+        track.classList.remove('is-parked');
+        track.style.setProperty('--pct', now);
+    },
+
+    /** Show the meal plan's note when all seven dinners are filled. */
+    checkDinners() {
+        const note = document.getElementById('dinners-done');
+        if (!note) return;
+        const dinners = [...document.querySelectorAll('.desktop-view .meal-drop-zone[data-meal-type="dinner"]')];
+        note.hidden = !(dinners.length === 7 && dinners.every(zone => zone.querySelector('.meal-card')));
+    },
+
+    /** Confetti for every dinner that lands on the plan. */
+    dinnerPlanned() {
+        if (!this.reducedMotion()) this.confetti();
+    },
+
     /** Shopping mode reloads after each tick, so the party waits for the next page. */
     queueListDone() {
         try { sessionStorage.setItem(this.CELEBRATE_KEY, '1'); } catch (e) { /* storage blocked: no confetti */ }
@@ -470,6 +541,11 @@ const Whimsy = {
     init() {
         const button = document.getElementById('surprise-btn');
         if (button) button.addEventListener('click', () => this.surprise(button));
+        this.greet();
+        this.rollCart();
+        this.checkDinners();
+        // Set by the server on the first page view after a dinner is added
+        if (document.querySelector('[data-dinner-planned]')) this.dinnerPlanned();
 
         let listDone = false;
         try {

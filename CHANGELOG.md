@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- More playful touches: a time-of-day greeting, kitchen chatter while recipes are read, a cart that rolls along the shopping progress bar, confetti for every dinner planned, a note when all seven are filled, and a friendly 404 page
 - Playful touches shared with Nest Notes: rainbow ribbon, logo sparkle, colored weekdays, stars in dark mode, a surprise button in the footer, and confetti when a shopping list is finished
 - Dark mode, with a System / Light / Dark picker under Profile > Appearance (saved per device)
 - Weekly Sunday 7 PM (Eastern) email reminding household members to build next week's meal plan, with an opt-out toggle in Household Settings and the admin dashboard

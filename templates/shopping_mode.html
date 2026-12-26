@@ -26,11 +26,24 @@
 		<div class="card-body shopping-hero">
 			<div>
 				<div class="shopping-progress-meta">
-					<span>Progress</span>
+					<span>
+						{%- set left = total_items - checked_items -%}
+						{%- if total_items == 0 %}Nothing to grab yet
+						{%- elif left == 0 %}All done! 🎉
+						{%- elif checked_items == 0 %}Ready to roll
+						{%- elif left == 1 %}Just one more!
+						{%- elif checked_items * 2 >= total_items %}Over the halfway hump
+						{%- else %}Rolling along
+						{%- endif -%}
+					</span>
 					<span><strong>{{ checked_items }}</strong> of {{ total_items }} items</span>
 				</div>
+				{% set pct = (checked_items / total_items * 100)|int if total_items > 0 else 0 %}
+				<div class="cart-track" data-list-id="{{ grocery_list.id }}" style="--pct: {{ pct }}%">
 				<div class="progress" role="progressbar" aria-valuenow="{{ checked_items }}" aria-valuemin="0" aria-valuemax="{{ total_items }}" aria-label="Items checked off">
-					<div class="progress-bar{% if total_items > 0 and checked_items == total_items %} is-complete{% endif %}" style="width: {% if total_items > 0 %}{{ (checked_items / total_items * 100)|int }}{% else %}0{% endif %}%"></div>
+					<div class="progress-bar{% if total_items > 0 and checked_items == total_items %} is-complete{% endif %}"></div>
+				</div>
+				<span class="cart-rider" aria-hidden="true"><i class="fas fa-cart-shopping"></i></span>
 				</div>
 			</div>
 

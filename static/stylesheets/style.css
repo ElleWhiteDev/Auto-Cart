@@ -979,6 +979,31 @@ body.kb-open.has-tabbar { padding-bottom: 0; }
 .week-strip a:not(.is-today) { color: var(--hue); }
 
 .progress-bar.is-complete { background: var(--rainbow); }
+/* The cart rides the end of the shopping progress bar. --pct is set inline. */
+.cart-track { position: relative; padding-top: 20px; }
+.cart-track .progress-bar { width: var(--pct); transition: width 900ms ease; }
+.cart-rider {
+  position: absolute; top: 0; left: clamp(0px, calc(var(--pct) - 20px), calc(100% - 20px));
+  color: var(--accent); font-size: 16px; line-height: 1;
+  transition: left 900ms ease;
+}
+.cart-track.is-parked .progress-bar, .cart-track.is-parked .cart-rider { transition: none; }
+
+.dinners-done {
+  margin: 0 0 var(--space-4); padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--rainbow) bottom / 100% 3px no-repeat, var(--surface);
+  box-shadow: var(--shadow-sm);
+  font-size: var(--text-sm); font-weight: var(--font-medium);
+}
+.dinners-done[hidden] { display: none; }
+
+.lost-page { padding-block: var(--space-10); text-align: center; }
+.lost-page p { max-width: 42ch; margin: var(--space-2) auto var(--space-5); color: var(--gray-500); }
+.lost-cart { display: inline-block; font-size: 3.5rem; line-height: 1; margin-bottom: var(--space-4); animation: cart-wander 5s ease-in-out infinite; }
+@keyframes cart-wander { 0%, 100% { transform: translateX(-36px) rotate(-4deg); } 50% { transform: translateX(36px) rotate(4deg); } }
+@media (prefers-reduced-motion: reduce) { .lost-cart { animation: none; } }
+
 
 .surprise-btn {
   width: 36px; height: 36px;

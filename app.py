@@ -119,6 +119,12 @@ def est_datetime_filter(dt, format="%I:%M %p"):
 app.add_template_filter(format_quantity, "format_quantity")
 
 
+@app.errorhandler(404)
+def page_not_found(error):
+    """Show a friendly page for missing URLs and records."""
+    return render_template("404.html"), 404
+
+
 # Special admin routes (no auth required for emergency access)
 @app.route("/admin/setup-admin", methods=["GET", "POST"])
 def setup_admin():
