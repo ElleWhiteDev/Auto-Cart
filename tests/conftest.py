@@ -9,8 +9,34 @@ This module provides shared fixtures for testing including:
 
 import os
 import pytest
+
+# These fixtures drop every table, so the app must never see a real database.
+# The engine is created when `app` is imported, so this has to come first:
+# changing SQLALCHEMY_DATABASE_URI afterwards has no effect. load_dotenv()
+# does not override variables that are already set, so .env can't undo it.
+TEST_DATABASE_URI = 'sqlite:///:memory:'
+os.environ['LOCAL_DATABASE_CONN'] = TEST_DATABASE_URI
+os.environ['HEROKU_DATABASE_CONN'] = TEST_DATABASE_URI
+os.environ['FLASK_ENV'] = 'development'
+
 from app import app as flask_app
 from models import db, User, Household, HouseholdMember, Recipe, GroceryList
+
+
+def _require_in_memory_database():
+    """Abort the whole run unless every engine is in-memory SQLite."""
+    with flask_app.app_context():
+        for engine in db.engines.values():
+            url = engine.url
+            if url.get_backend_name() != 'sqlite' or url.database not in (None, '', ':memory:'):
+                pytest.exit(
+                    'Refusing to run: tests drop all tables, but the app is connected to '
+                    f'{url.render_as_string(hide_password=True)}',
+                    returncode=3,
+                )
+
+
+_require_in_memory_database()
 
 
 @pytest.fixture(scope='session')
@@ -19,7 +45,6 @@ def app():
     # Set testing environment variables
     os.environ['FLASK_ENV'] = 'testing'
     os.environ['SECRET_KEY'] = 'test-secret-key'
-    os.environ['LOCAL_DATABASE_CONN'] = 'sqlite:///:memory:'
 
     # Reuse the application that has all routes registered.
     test_app = flask_app
@@ -31,7 +56,6 @@ def app():
             # turns this back on to test signature checks
             "ALEXA_VERIFY_SIGNATURE": False,
             "ALEXA_VENDOR_ID": "M2TESTVENDOR",
-            "SQLALCHEMY_DATABASE_URI": "sqlite:///:memory:",
         }
     )
 
