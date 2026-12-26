@@ -16,13 +16,15 @@ from flask import (
     session,
     jsonify,
     current_app,
+    make_response,
 )
 from werkzeug.wrappers import Response
 from flask_mail import Message
 
 from extensions import db, mail
-from models import User, Recipe, GroceryList, Household, HouseholdMember, PantryStaple, RecipeTag
+from models import User, Recipe, GroceryList, HomesteadConnection, Household, HouseholdMember, PantryStaple, RecipeTag
 from forms import AddRecipeForm
+from routes.homestead import new_connection_code
 from utils import require_login, initialize_session_defaults, render_email
 from logging_config import logger
 
@@ -277,8 +279,36 @@ def household_settings() -> Union[str, Response]:
         members=members,
         kroger_user=kroger_user,
         is_owner=(g.household_member.role == "owner"),
+        homestead=db.session.get(HomesteadConnection, g.household.id),
         user_households=user_households,
     )
+
+
+@main_bp.route("/household/homestead/connect", methods=["POST"])
+@require_login
+def connect_homestead() -> Any:
+    """Make a connection code for Homestead and show it once."""
+    if not g.household or g.household_member.role != "owner":
+        flash("Only household owners can connect Homestead", "danger")
+        return redirect(url_for("main.household_settings"))
+    code = new_connection_code(g.household.id, g.user.id)
+    # Straight to the page, not through flash, which would keep it in a cookie
+    response = make_response(render_template("homestead_code.html", code=code))
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@main_bp.route("/household/homestead/disconnect", methods=["POST"])
+@require_login
+def disconnect_homestead() -> Response:
+    """Stop Homestead's code from working."""
+    if not g.household or g.household_member.role != "owner":
+        flash("Only household owners can disconnect Homestead", "danger")
+        return redirect(url_for("main.household_settings"))
+    HomesteadConnection.query.filter_by(household_id=g.household.id).delete()
+    db.session.commit()
+    flash("Homestead disconnected", "success")
+    return redirect(url_for("main.household_settings"))
 
 
 @main_bp.route("/household/invite", methods=["POST"])

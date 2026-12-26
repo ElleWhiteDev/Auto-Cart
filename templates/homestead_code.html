@@ -1,0 +1,21 @@
+{% extends 'base.html' %}
+
+{% block title %}Connect Homestead - Auto-Cart{% endblock %}
+
+{% block content %}
+<div class="page-header">
+	<div>
+		<h1>Connect Homestead</h1>
+		<p>Copy this code into Homestead's setup page.</p>
+	</div>
+</div>
+<div class="card mt-4">
+	<div class="card-body">
+		<label for="homestead-code" class="form-label">Connection code</label>
+		<input type="text" class="form-control mb-3" id="homestead-code" value="{{ code }}" readonly onfocus="this.select()">
+		<p>Copy it now: it won't be shown again. If you lose it, make a new one, which replaces this one.</p>
+		<p class="text-muted">Anyone with this code can see and change {{ g.household.name }}'s meals and pantry lists. Nothing else in Auto-Cart is shared.</p>
+		<a href="{{ url_for('main.household_settings') }}" class="btn btn-outline">Back to Household Settings</a>
+	</div>
+</div>
+{% endblock %}

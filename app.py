@@ -34,6 +34,7 @@ from extensions import (
 
 # Import blueprints
 from routes import register_blueprints
+from routes.homestead import homestead_bp
 from alexa_api import alexa_bp
 
 
@@ -81,6 +82,10 @@ def create_app(config_name=None):
     app.config["kroger_service"] = kroger_service
     app.config["kroger_session_manager"] = kroger_session_manager
     app.config["kroger_workflow"] = kroger_workflow
+
+    # Homestead asks for changes once a minute per screen, all day, so the
+    # default 50 per hour would cut it off.
+    limiter.limit("120 per minute")(homestead_bp)
 
     # Register all blueprints
     register_blueprints(app)

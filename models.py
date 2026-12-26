@@ -389,6 +389,24 @@ class Household(db.Model):
         return f"<Household #{self.id}: {self.name}>"
 
 
+class HomesteadConnection(db.Model):
+    """Lets Homestead, the family's wall dashboard, use a household's meals and
+    pantry lists. Changes it makes are recorded under user_id."""
+
+    __tablename__ = "homestead_connections"
+
+    household_id = db.Column(
+        db.Integer, db.ForeignKey("households.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id = db.Column(
+        db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    code_hash = db.Column(db.String(64), nullable=False)
+    created_at = db.Column(db.DateTime, nullable=False, default=get_est_now)
+
+    __table_args__ = (db.UniqueConstraint("code_hash", name="unique_homestead_code"),)
+
+
 class HouseholdMember(db.Model):
     """Association between users and households with roles.
 

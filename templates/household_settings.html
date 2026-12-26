@@ -260,6 +260,35 @@
 	</div>
 </div>
 
+<!-- Homestead Section -->
+<div class="row mt-4">
+	<div class="col-12">
+		<div class="card">
+			<div class="card-header">
+				<h3 class="h5 mb-0"><i class="fas fa-house-chimney"></i> Homestead</h3>
+			</div>
+			<div class="card-body">
+				<p>Homestead is a family dashboard for a touchscreen. Connect it to show and change this household's meals and pantry lists there.</p>
+				{% if homestead %}<p><strong>Connected</strong> since {{ homestead.created_at.strftime('%B %d, %Y') }}.</p>{% endif %}
+				{% if is_owner %}
+				<div class="d-flex gap-2">
+					<form method="POST" action="{{ url_for('main.connect_homestead') }}">
+						<button type="submit" class="btn btn-primary">{% if homestead %}Make a new code{% else %}Connect Homestead{% endif %}</button>
+					</form>
+					{% if homestead %}
+					<form method="POST" action="{{ url_for('main.disconnect_homestead') }}">
+						<button type="submit" class="btn btn-outline">Disconnect</button>
+					</form>
+					{% endif %}
+				</div>
+				{% else %}
+				<p class="text-muted mb-0">Only household owners can connect it.</p>
+				{% endif %}
+			</div>
+		</div>
+	</div>
+</div>
+
 <!-- 4. Kroger Integration Section -->
 <div class="row mt-4">
 	<div class="col-12">

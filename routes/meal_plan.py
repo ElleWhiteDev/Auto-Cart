@@ -443,26 +443,8 @@ def add_meal_plan_entry() -> Response:
     )
 
 
-@meal_plan_bp.route("/meal-plan/delete/<int:entry_id>", methods=["POST"])
-@require_login
-def delete_meal_plan_entry(entry_id: int) -> Response:
-    """
-    Delete a meal plan entry.
-
-    Args:
-        entry_id: Meal plan entry ID
-
-    Returns:
-        Redirect to meal plan page
-    """
-    entry = MealPlanEntry.query.get_or_404(entry_id)
-
-    if entry.household_id != g.household.id:
-        flash("Unauthorized", "danger")
-        return redirect(url_for("meal_plan.meal_plan"))
-
-    week_offset = request.form.get("week_offset", 0)
-
+def remove_meal_plan_entry(entry: MealPlanEntry) -> None:
+    """Delete a meal, email its cooks, and log the change for the daily summary."""
     # Send email notifications to assigned chefs before deleting
     # Only notify if the change is made by a different user
     if entry.assigned_cooks:
@@ -505,6 +487,29 @@ def delete_meal_plan_entry(entry_id: int) -> Response:
 
     db.session.delete(entry)
     db.session.commit()
+
+
+@meal_plan_bp.route("/meal-plan/delete/<int:entry_id>", methods=["POST"])
+@require_login
+def delete_meal_plan_entry(entry_id: int) -> Response:
+    """
+    Delete a meal plan entry.
+
+    Args:
+        entry_id: Meal plan entry ID
+
+    Returns:
+        Redirect to meal plan page
+    """
+    entry = MealPlanEntry.query.get_or_404(entry_id)
+
+    if entry.household_id != g.household.id:
+        flash("Unauthorized", "danger")
+        return redirect(url_for("meal_plan.meal_plan"))
+
+    week_offset = request.form.get("week_offset", 0)
+
+    remove_meal_plan_entry(entry)
 
     flash("Meal removed from plan", "success")
     return redirect(url_for("meal_plan.meal_plan") + f"?week={week_offset}")

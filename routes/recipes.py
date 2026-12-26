@@ -330,8 +330,11 @@ def add_manual_ingredient() -> tuple[dict, int]:
     Returns:
         JSON response consumed by the client script
     """
-    ingredient_text = request.form.get("ingredient_text", "").strip()
+    return add_ingredients(request.form.get("ingredient_text", "").strip())
 
+
+def add_ingredients(ingredient_text: str) -> tuple[dict, int]:
+    """Read typed text and add it to the current pantry list."""
     if not ingredient_text:
         return jsonify({"success": False, "error": "Please enter an ingredient"}), 400
 
@@ -391,6 +394,9 @@ def add_manual_ingredient() -> tuple[dict, int]:
                 .filter(
                     GroceryListItem.grocery_list_id == grocery_list.id,
                     RecipeIngredient.ingredient_name == ingredient_name,
+                    # A checked item is already bought, and is deleted when
+                    # shopping ends, so adding it again needs a new line
+                    GroceryListItem.completed.is_(False),
                 )
                 .all()
             )
