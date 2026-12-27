@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- Shopping mode shows each item's aisle at the Kroger store last picked in Send to Kroger: the exact aisle for products you picked, and a "Likely" aisle for everything else. The list is grouped by aisle
+- Shopping mode shows each item's aisle at the Kroger store last picked in Send to Kroger: the exact aisle for products you picked, and a best guess for everything else. The list is grouped by aisle
 - Android home screen widget with the next seven days of dinners, set up from Household Settings through the free HTTP Shortcuts app
 - Connection for Homestead, the family dashboard app: a code made in Household Settings lets it show and change that household's meals and pantry lists
 - More playful touches: a time-of-day greeting, kitchen chatter while recipes are read, a cart that rolls along the shopping progress bar, confetti for every dinner planned, a note when all seven are filled, and a friendly 404 page

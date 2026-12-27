@@ -22,6 +22,10 @@
 		</a>
 	</div>
 
+	{% if has_guessed_aisles %}
+	<p class="text-sm text-muted">Aisles are best guesses unless you picked the product in Send to Kroger.</p>
+	{% endif %}
+
 	<div id="shopping-refresh-notice" class="alert alert-info" hidden>
 		<i class="fas fa-sync-alt"></i>
 		This list was updated. Refreshing...
@@ -102,7 +106,9 @@
 							{{ ri.ingredient_name }}
 						</span>
 						{% if is_staple %}<span class="staple-note"> — have it</span>{% endif %}
-						<small class="item-aisle"{% if not (saved_aisle and saved_aisle.aisle and not saved_aisle.picked) %} hidden{% endif %}><i class="fas fa-map-marker-alt"></i> <span class="aisle-name">Likely here</span></small>
+						{% if not saved_aisle %}
+						<small class="item-aisle" hidden><i class="fas fa-map-marker-alt"></i> <span class="aisle-name"></span></small>
+						{% endif %}
 						{% if ri.recipe %}
 						<small><i class="fas fa-utensils"></i> {{ ri.recipe.name }}</small>
 						{% endif %}
@@ -265,7 +271,7 @@
 					const found = aisles[row.dataset.itemId];
 					if (found && found.aisle) {
 						foundAny = true;
-						row.querySelector('.aisle-name').textContent = (found.picked ? '' : 'Likely ') + found.aisle;
+						row.querySelector('.aisle-name').textContent = found.aisle;
 						row.querySelector('.item-aisle').hidden = false;
 					}
 				});

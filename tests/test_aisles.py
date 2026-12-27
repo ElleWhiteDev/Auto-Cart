@@ -78,12 +78,13 @@ def test_looks_up_saves_and_shows_the_most_common_aisle(shop, add_item, searches
 
     assert b"data-needs-aisle>" in shop.get("/shopping-mode").data
     reply = _look_up(shop, item_id).get_json()
-    assert reply == {"aisles": {str(item_id): {"aisle": "DAIRY", "picked": False}}}
+    assert reply == {"aisles": {str(item_id): {"aisle": "DAIRY"}}}
     assert searches.calls == [("butter", STORE, "app-token")]
 
     page = shop.get("/shopping-mode").data
     assert b'aisle-heading">DAIRY<' in page
-    assert b'<small class="item-aisle"><' in page
+    assert b"Aisles are best guesses" in page
+    assert b"Likely" not in page
     assert b"1 Main St, Lexington" in page
     assert b"data-needs-aisle>" not in page
     _look_up(shop, item_id)
@@ -95,7 +96,7 @@ def test_no_listed_aisle_is_remembered_but_a_failed_search_is_not(shop, add_item
     searches.results["saffron"] = {"data": [_product("")]}
 
     reply = _look_up(shop, unlisted, failed).get_json()
-    assert reply == {"aisles": {str(unlisted): {"aisle": "", "picked": False}}}
+    assert reply == {"aisles": {str(unlisted): {"aisle": ""}}}
     assert [row.ingredient_name for row in KrogerAisle.query.all()] == ["saffron"]
 
 
@@ -119,7 +120,8 @@ def test_list_is_grouped_by_aisle_in_walking_order(
 ):
     aisles = {
         "eggs": "DAIRY", "rice": "AISLE 10", "soy sauce": "Aisle 2", "beans": "AISLE 2",
-        "limes": "PRODUCE", "saffron": "",
+        "limes": "PRODUCE", "saffron": "", "bagels": "BAKERY", "steak": "MEAT",
+        "ham": "DELI",
     }
     for name, aisle in aisles.items():
         add_item(name)
@@ -132,12 +134,12 @@ def test_list_is_grouped_by_aisle_in_walking_order(
 
     page = shop.get("/shopping-mode").data.decode()
     order = [
-        ">PRODUCE<", "limes", ">AISLE 2<", "beans", "soy sauce", ">AISLE 10<", "rice",
-        ">DAIRY<", "eggs", ">No aisle listed<", "not looked up", "saffron",
+        ">BAKERY<", "bagels", ">PRODUCE<", "limes", ">AISLE 2<", "beans", "soy sauce", ">AISLE 10<", "rice",
+        ">DELI<", "ham", ">MEAT<", "steak", ">DAIRY<", "eggs", ">No aisle listed<", "not looked up", "saffron",
     ]
     positions = [page.index(text) for text in order]
     assert positions == sorted(positions)
-    assert page.count('aisle-heading"') == 5
+    assert page.count('aisle-heading"') == 8
 
 
 def test_no_headings_when_no_aisles_are_known(shop, add_item):
@@ -187,7 +189,7 @@ def test_send_to_kroger_remembers_the_store_and_picked_aisle(
 
     page = shop.get("/shopping-mode").data
     assert b'aisle-heading">DAIRY<' in page
-    assert b'<small class="item-aisle" hidden>' in page
+    assert b"Aisles are best guesses" not in page
 
 
 def test_app_token_is_reused_until_it_expires(monkeypatch):

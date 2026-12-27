@@ -463,6 +463,10 @@ def shopping_mode() -> Union[str, Response]:
         )
 
     aisles = get_saved_aisles(g.household)
+    item_aisles = [
+        aisles.get(item.recipe_ingredient.ingredient_name.strip().lower())
+        for item in sync_state["items"]
+    ]
 
     return render_template(
         "shopping_mode.html",
@@ -476,6 +480,7 @@ def shopping_mode() -> Union[str, Response]:
         aisles=aisles,
         aisle_groups=group_by_aisle(sync_state["items"], aisles),
         aisle_batch_size=AISLE_BATCH_SIZE,
+        has_guessed_aisles=any(a and a.aisle and not a.picked for a in item_aisles),
     )
 
 
@@ -506,7 +511,7 @@ def shopping_mode_aisles() -> tuple[dict[str, Any], int]:
     for item_id, name in names.items():
         row = saved.get(name.strip().lower())
         if row:
-            aisles[item_id] = {"aisle": row.aisle, "picked": row.picked}
+            aisles[item_id] = {"aisle": row.aisle}
     return jsonify({"aisles": aisles}), 200
 
 
