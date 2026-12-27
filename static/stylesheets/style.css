@@ -887,6 +887,9 @@ body.kb-open.has-tabbar { padding-bottom: 0; }
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='white'%3E%3Cpath fill-rule='evenodd' d='M16.7 5.3a1 1 0 010 1.4l-8 8a1 1 0 01-1.4 0l-4-4a1 1 0 111.4-1.4L8 12.6l7.3-7.3a1 1 0 011.4 0z' clip-rule='evenodd'/%3E%3C/svg%3E");
 }
 .shopping-item small { display: block; margin-top: 2px; font-size: var(--text-xs); color: var(--gray-500); }
+.shopping-item small[hidden] { display: none; }
+.aisle-heading { margin: 0; padding: var(--space-2) var(--space-4); background: var(--gray-100); font-size: var(--text-sm); font-weight: var(--font-semibold); color: var(--gray-700); }
+.shopping-item .item-aisle { font-size: var(--text-sm); font-weight: var(--font-semibold); color: var(--gray-600); }
 .shopping-item.checked { background: var(--gray-50); }
 .shopping-item.checked .item-text { text-decoration: line-through; color: var(--gray-400); }
 .shopping-item.is-staple { opacity: 0.5; }

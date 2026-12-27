@@ -24,6 +24,7 @@ from werkzeug.wrappers import Response
 
 from extensions import db, mail
 from models import User
+from services.aisle_service import save_picked_aisle
 from utils import require_login
 from logging_config import logger
 
@@ -603,6 +604,14 @@ def select_store() -> Response:
         return redirect(url_for("main.homepage"))
 
     redirect_url = kroger_workflow.handle_store_selection(store_id)
+
+    # Remember the store so shopping mode can show its aisles
+    store_address = _selected_store_address()
+    if g.household and store_address:
+        g.household.kroger_location_id = store_id
+        g.household.kroger_store_address = store_address
+        db.session.commit()
+
     return redirect(redirect_url)
 
 
@@ -685,6 +694,15 @@ def item_choice() -> Response:
 
     # Convert quantities to integers
     quantities = [int(q) if q.isdigit() and int(q) > 0 else 1 for q in quantities]
+
+    # Adding to the cart clears the choices, so save the aisle first
+    current_ingredient = session.get("current_ingredient_detail") or {}
+    save_picked_aisle(
+        g.household,
+        session.get("location_id"),
+        current_ingredient.get("name"),
+        [p for p in session.get("items_to_choose_from", []) if p["id"] in product_ids],
+    )
 
     # Add products to cart
     if len(product_ids) == 1:

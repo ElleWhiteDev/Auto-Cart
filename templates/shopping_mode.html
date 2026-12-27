@@ -11,6 +11,11 @@
 			{% if grocery_list.store %}
 			<p><i class="fas fa-location-dot"></i> {{ grocery_list.store }}</p>
 			{% endif %}
+			{% if g.household and g.household.kroger_location_id %}
+			<p><i class="fas fa-store"></i> Aisles for Kroger, {{ g.household.kroger_store_address }}</p>
+			{% elif g.household and items %}
+			<p>To see aisles here, pick your store once in Send to Kroger.</p>
+			{% endif %}
 		</div>
 		<a href="{{ url_for('main.homepage') }}" class="btn btn-outline btn-sm">
 			<i class="fas fa-times"></i> Exit
@@ -77,11 +82,16 @@
 		</div>
 		{% if items %}
 		<div class="list-group list-group-flush">
-			{% for item in items | sort(attribute='recipe_ingredient.ingredient_name') %}
+			{% for aisle, aisle_items in aisle_groups %}
+			{% if aisle or not loop.first %}
+			<h2 class="list-group-item aisle-heading">{{ aisle or 'No aisle listed' }}</h2>
+			{% endif %}
+			{% for item in aisle_items %}
 			{% set ri = item.recipe_ingredient %}
 			{% set is_staple = ri.ingredient_name | lower in staple_names %}
+			{% set saved_aisle = aisles.get(ri.ingredient_name | trim | lower) %}
 			<div class="list-group-item shopping-item{% if item.is_checked %} checked{% endif %}{% if is_staple %} is-staple{% endif %}"
-				data-item-id="{{ item.id }}">
+				data-item-id="{{ item.id }}"{% if not saved_aisle and g.household and g.household.kroger_location_id %} data-needs-aisle{% endif %}>
 				<label for="item-{{ item.id }}">
 					<input class="item-checkbox" type="checkbox" id="item-{{ item.id }}" {% if item.is_checked %}checked{% endif %}>
 					<span>
@@ -92,12 +102,14 @@
 							{{ ri.ingredient_name }}
 						</span>
 						{% if is_staple %}<span class="staple-note"> — have it</span>{% endif %}
+						<small class="item-aisle"{% if not (saved_aisle and saved_aisle.aisle and not saved_aisle.picked) %} hidden{% endif %}><i class="fas fa-map-marker-alt"></i> <span class="aisle-name">Likely here</span></small>
 						{% if ri.recipe %}
 						<small><i class="fas fa-utensils"></i> {{ ri.recipe.name }}</small>
 						{% endif %}
 					</span>
 				</label>
 			</div>
+			{% endfor %}
 			{% endfor %}
 		</div>
 		{% else %}
@@ -225,6 +237,55 @@
 	}
 
 	window.setInterval(pollForShoppingUpdates, 5000);
+
+	// Fill in aisles that aren't saved yet, a few items at a time, then reload
+	// once so the new ones move into their aisle's group
+	async function loadMissingAisles() {
+		const rows = [...document.querySelectorAll('.shopping-item[data-needs-aisle]')];
+		const batchSize = {{ aisle_batch_size }};
+		let foundAny = false;
+
+		for (let i = 0; i < rows.length && !isReloading; i += batchSize) {
+			const batch = rows.slice(i, i + batchSize);
+			try {
+				const response = await fetch('{{ url_for("grocery.shopping_mode_aisles") }}', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({ item_ids: batch.map(row => Number(row.dataset.itemId)) })
+				});
+				if (!response.ok) {
+					break;
+				}
+
+				const { aisles } = await response.json();
+				if (Object.keys(aisles).length === 0) {
+					break; // Kroger isn't answering; try again on the next visit
+				}
+				batch.forEach(row => {
+					const found = aisles[row.dataset.itemId];
+					if (found && found.aisle) {
+						foundAny = true;
+						row.querySelector('.aisle-name').textContent = (found.picked ? '' : 'Likely ') + found.aisle;
+						row.querySelector('.item-aisle').hidden = false;
+					}
+				});
+			} catch (error) {
+				console.error('Error loading aisles:', error);
+				break;
+			}
+		}
+
+		// Don't close the Start shopping form on someone filling it in; the
+		// list is grouped on the next load anyway
+		const modalOpen = [...document.querySelectorAll('.modal-container')]
+			.some(modal => getComputedStyle(modal).display !== 'none');
+		if (foundAny && !isReloading && !modalOpen) {
+			isReloading = true;
+			location.reload();
+		}
+	}
+
+	loadMissingAisles();
 
 	// Handle checkbox clicks
 	document.querySelectorAll('.item-checkbox').forEach(checkbox => {

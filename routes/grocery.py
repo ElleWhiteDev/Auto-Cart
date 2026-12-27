@@ -23,13 +23,24 @@ from flask_mail import Message
 from sqlalchemy.orm import joinedload
 from werkzeug.wrappers import Response
 
-from extensions import db, mail
+from extensions import db, limiter, mail
 from models import GroceryList, GroceryListItem
+from services.aisle_service import (
+    AISLE_BATCH_SIZE,
+    get_saved_aisles,
+    group_by_aisle,
+    look_up_aisles,
+)
 from utils import require_login, CURR_GROCERY_LIST_KEY
 from logging_config import logger
 from typing import Any, Union
 
 grocery_bp = Blueprint("grocery", __name__)
+
+# Shopping mode reloads on every check-off and polls every 5 seconds, so the
+# app's default 50 per hour would cut a trip short. Phones on one store's
+# Wi-Fi share an address, so this leaves room for several.
+SHOPPING_LIMIT = "120 per minute"
 
 
 def _load_grocery_list_items(grocery_list_id: int) -> list[GroceryListItem]:
@@ -416,6 +427,7 @@ def clear_grocery_list() -> Response:
 
 
 @grocery_bp.route("/shopping-mode")
+@limiter.limit(SHOPPING_LIMIT)
 @require_login
 def shopping_mode() -> Union[str, Response]:
     """
@@ -450,6 +462,8 @@ def shopping_mode() -> Union[str, Response]:
             key=lambda member: member.user.username.lower(),
         )
 
+    aisles = get_saved_aisles(g.household)
+
     return render_template(
         "shopping_mode.html",
         grocery_list=grocery_list,
@@ -459,10 +473,45 @@ def shopping_mode() -> Union[str, Response]:
         checked_items=sync_state["checked_items"],
         household_members=household_members,
         staple_names=staple_names,
+        aisles=aisles,
+        aisle_groups=group_by_aisle(sync_state["items"], aisles),
+        aisle_batch_size=AISLE_BATCH_SIZE,
     )
 
 
+@grocery_bp.route("/shopping-mode/aisles", methods=["POST"])
+@limiter.limit("60 per minute")
+@require_login
+def shopping_mode_aisles() -> tuple[dict[str, Any], int]:
+    """Look up the Kroger aisles for a few pantry list items."""
+    payload = request.get_json(silent=True)
+    item_ids = payload.get("item_ids") if isinstance(payload, dict) else None
+    if (
+        not isinstance(item_ids, list)
+        or len(item_ids) > AISLE_BATCH_SIZE
+        or not all(type(item_id) is int for item_id in item_ids)
+    ):
+        return jsonify({"error": "Invalid item_ids"}), 400
+    if not g.grocery_list or not g.household:
+        return jsonify({"aisles": {}}), 200
+
+    items = [i for i in _load_grocery_list_items(g.grocery_list.id) if i.id in item_ids]
+    names = {item.id: item.recipe_ingredient.ingredient_name for item in items}
+    saved = look_up_aisles(
+        current_app.config["kroger_service"], g.household, list(names.values())
+    )
+
+    # Items missing from the reply couldn't be looked up; "" means no aisle listed
+    aisles = {}
+    for item_id, name in names.items():
+        row = saved.get(name.strip().lower())
+        if row:
+            aisles[item_id] = {"aisle": row.aisle, "picked": row.picked}
+    return jsonify({"aisles": aisles}), 200
+
+
 @grocery_bp.route("/shopping-mode/state", methods=["GET"])
+@limiter.limit(SHOPPING_LIMIT)
 @require_login
 def shopping_mode_state() -> tuple[dict[str, Any], int]:
     """Return a lightweight snapshot the shopping UI can poll for changes."""
@@ -569,6 +618,7 @@ def end_shopping() -> Response:
 
 
 @grocery_bp.route("/shopping-mode/toggle/<int:item_id>", methods=["POST"])
+@limiter.limit(SHOPPING_LIMIT)
 @require_login
 def toggle_item(item_id: int) -> tuple[dict, int]:
     """

@@ -327,6 +327,9 @@ class Household(db.Model):
 
     # Kroger integration - one account per household
     kroger_user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=True)
+    # The store last picked in Send to Kroger; shopping mode shows its aisles
+    kroger_location_id = db.Column(db.String(20), nullable=True)
+    kroger_store_address = db.Column(db.Text, nullable=True)
 
     members = db.relationship(
         "HouseholdMember", backref="household", cascade="all, delete-orphan"
@@ -1630,6 +1633,28 @@ class PantryStaple(db.Model):
 
     def __repr__(self):
         return f"<PantryStaple #{self.id}: {self.ingredient_name}>"
+
+
+class KrogerAisle(db.Model):
+    """Where an ingredient sits in a household's Kroger store."""
+
+    __tablename__ = "kroger_aisles"
+    __table_args__ = (
+        db.UniqueConstraint(
+            "household_id", "location_id", "ingredient_name", name="unique_household_aisle"
+        ),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    household_id = db.Column(
+        db.Integer, db.ForeignKey("households.id", ondelete="CASCADE"), nullable=False
+    )
+    location_id = db.Column(db.String(20), nullable=False)
+    ingredient_name = db.Column(db.String(100), nullable=False)  # lowercase
+    aisle = db.Column(db.Text, nullable=False)  # "" when Kroger lists no aisle
+    # True when it's the aisle of a product someone picked, not a search's best guess
+    picked = db.Column(db.Boolean, nullable=False, default=False)
+    updated_at = db.Column(db.DateTime, nullable=False, default=get_est_now)
 
 
 class MealPlanChange(db.Model):

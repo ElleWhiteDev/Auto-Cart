@@ -18,6 +18,8 @@ class KrogerAPIService:
         self.client_secret = client_secret
         self.base_url = "https://api.kroger.com/v1"
         self.oauth_base_url = "https://api.kroger.com/v1/connect/oauth2"
+        self._app_token: Optional[str] = None
+        self._app_token_expires_at = 0.0
 
     def _encode_client_credentials(self) -> str:
         """Encode client credentials for API authentication."""
@@ -126,6 +128,28 @@ class KrogerAPIService:
             return new_access_token, new_refresh_token
 
         return None, None
+
+    def get_app_token(self) -> Optional[str]:
+        """Get a token for product searches that don't need anyone's Kroger login."""
+        if self._app_token and time.time() < self._app_token_expires_at:
+            return self._app_token
+        if not self.client_id or not self.client_secret:
+            return None
+
+        body = urlencode(
+            {"grant_type": "client_credentials", "scope": "product.compact"}
+        )
+        response = self._make_request(
+            "POST", f"{self.oauth_base_url}/token", self._get_token_headers(), body
+        )
+        if not response:
+            return None
+
+        response_json = response.json()
+        self._app_token = response_json.get("access_token")
+        # Renew a minute early so a token can't expire partway through a lookup
+        self._app_token_expires_at = time.time() + response_json.get("expires_in", 0) - 60
+        return self._app_token
 
     def get_profile_id(self, token: str) -> Optional[str]:
         """Fetch the Kroger Profile ID."""
@@ -698,6 +722,12 @@ class KrogerWorkflow:
         return None
 
 
+def get_product_aisle(product_data: Dict) -> str:
+    """Aisle description from a Kroger product, or "" if it has none."""
+    aisle_locations = product_data.get("aisleLocations") or []
+    return (aisle_locations[0].get("description") or "") if aisle_locations else ""
+
+
 def parse_kroger_products(json_response: Dict) -> List[Dict[str, str]]:
     """Parse Kroger product response for customer selection."""
     products_data = json_response.get("data", [])
@@ -726,10 +756,6 @@ def parse_kroger_products(json_response: Dict) -> List[Dict[str, str]]:
         # Skip items confirmed unavailable for pickup; keep unknown-availability items
         if pickup_available is False:
             continue
-
-        # Extract aisle location if available
-        aisle_locations = product_data.get("aisleLocations", [])
-        aisle = aisle_locations[0].get("description", "") if aisle_locations else ""
 
         # Extract image URL (prefer medium size, fallback to other sizes)
         image_url = None
@@ -765,7 +791,7 @@ def parse_kroger_products(json_response: Dict) -> List[Dict[str, str]]:
             "brand": product_data.get("brand", ""),
             "size": items_info[0].get("size", "") if items_info else "",
             "available": pickup_available,
-            "aisle": aisle,
+            "aisle": get_product_aisle(product_data),
         }
         items_to_choose_from.append(product)
 
