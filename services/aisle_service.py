@@ -44,12 +44,12 @@ def get_saved_aisles(household: Optional[Household]) -> Dict[str, KrogerAisle]:
 
 
 # Departments that sit side by side at each end of the store
-FIRST_DEPARTMENTS = ("bakery", "produce")
+FIRST_DEPARTMENTS = ("produce", "bakery")
 LAST_DEPARTMENTS = ("meat", "dairy")
 
 
 def _walking_order(aisle: str) -> Tuple:
-    """Sort bakery and produce first, then numbered aisles, then other
+    """Sort produce and bakery first, then numbered aisles, then other
     departments, with meat and dairy last."""
     name = aisle.lower()
     for section, departments in ((0, FIRST_DEPARTMENTS), (3, LAST_DEPARTMENTS)):

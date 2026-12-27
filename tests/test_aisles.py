@@ -134,7 +134,7 @@ def test_list_is_grouped_by_aisle_in_walking_order(
 
     page = shop.get("/shopping-mode").data.decode()
     order = [
-        ">BAKERY<", "bagels", ">PRODUCE<", "limes", ">AISLE 2<", "beans", "soy sauce", ">AISLE 10<", "rice",
+        ">PRODUCE<", "limes", ">BAKERY<", "bagels", ">AISLE 2<", "beans", "soy sauce", ">AISLE 10<", "rice",
         ">DELI<", "ham", ">MEAT<", "steak", ">DAIRY<", "eggs", ">No aisle listed<", "not looked up", "saffron",
     ]
     positions = [page.index(text) for text in order]
