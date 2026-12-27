@@ -84,3 +84,7 @@ Alexa splits the phrase into `quantity`, `measurement` and `item` slots.
 The server normalizes them without calling the AI, so it answers within Alexa's 8-second limit:
 "two pounds of onions" becomes `2 lb onion`.
 If an unchecked item with the same name and unit is already on the list, the server adds to its quantity instead of creating a second row.
+
+One phrase can add several items: "add pork and beef" adds `pork` and `beef` as separate rows, and "two pounds of pork and three onions" keeps each amount.
+The server splits on "and", except in names like "mac and cheese" and "half and half"; add more of those to `_KEEP_TOGETHER_RE` in `alexa_api.py`.
+Say "and" between every item: Alexa doesn't send commas, so "pork beef and chicken" can arrive as `pork beef` and `chicken`.

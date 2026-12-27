@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - .env.example template for environment configuration
 
 ### Changed
+- Alexa adds "pork and beef" as two separate items, while names like "mac and cheese" stay whole
 - Organized project structure
   - Moved migration scripts to `/scripts` directory
   - Created `/tests` directory for test suite

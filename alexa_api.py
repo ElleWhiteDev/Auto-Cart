@@ -11,6 +11,7 @@ The target pantry list is chosen per-user based on their configured
 Alexa default list or their most recent planning list across households.
 """
 
+import re
 from datetime import datetime
 from typing import Optional
 from functools import wraps
@@ -391,6 +392,113 @@ def _speech_phrase(quantity, measurement: Optional[str], name: str) -> str:
     return name
 
 
+_NUMBER_WORDS = {
+    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7,
+    "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12,
+}
+_NUMBER_PATTERN = r"(?:\d+|" + "|".join(_NUMBER_WORDS) + ")"
+
+# Phrases whose "and" is part of one item (or one number), not a separator
+_KEEP_TOGETHER_RE = re.compile(
+    r"\b(?:"
+    r"half and half"
+    r"|mac(?:aroni)? and cheese"
+    r"|pork and beans"
+    r"|franks and beans"
+    r"|sweet and sour"
+    r"|hot and sour"
+    r"|cookies and cream"
+    r"|bread and butter pickles?"
+    r"|oil and vinegar dressing"
+    r"|(?:salt and vinegar|salt and pepper|sour cream and onion)(?: potato)? (?:chips|crisps)"
+    r"|m and m'?s?"
+    r"|a and w"
+    r"|ben and jerry'?s"
+    r"|arm and hammer"
+    r"|head and shoulders"
+    rf"|{_NUMBER_PATTERN} and a half"
+    r")(?!\w)",
+    re.IGNORECASE,
+)
+_ITEM_SEPARATOR_RE = re.compile(r"\s*,\s*(?:and\s+)?|\s+(?:and|&)\s+", re.IGNORECASE)
+
+
+def _split_spoken_items(item_text: str) -> list:
+    """Split "pork and beef" into ["pork", "beef"], keeping "mac and cheese" whole."""
+    protected = _KEEP_TOGETHER_RE.sub(
+        lambda match: match.group(0).replace(" ", "\0"), item_text
+    )
+    parts = (part.replace("\0", " ").strip() for part in _ITEM_SEPARATOR_RE.split(protected))
+    return [part for part in parts if part]
+
+
+def _parse_spoken_item(text: str) -> tuple:
+    """Split "three pounds of beef" into (quantity, measurement, name).
+
+    Alexa only fills the quantity and unit slots once per phrase, so amounts for
+    the other items in "two onions and three pounds of beef" stay in the text.
+    """
+    words = text.split()
+    lowered = [word.lower() for word in words]
+    quantity = None
+    counted = False
+    index = 0
+
+    if re.fullmatch(_NUMBER_PATTERN, lowered[0]):
+        quantity = float(_NUMBER_WORDS.get(lowered[0]) or lowered[0])
+        counted = True
+        index = 1
+        if lowered[1:4] == ["and", "a", "half"]:
+            quantity += 0.5
+            index = 4
+    elif lowered[0] == "half" and lowered[1:2] in (["a"], ["an"]):
+        quantity = 0.5
+        counted = True
+        index = 2
+    elif lowered[0] in {"a", "an", "some"}:
+        index = 1
+
+    measurement = None
+    if index < len(words) and _alexa_measurement(lowered[index]):
+        has_of = lowered[index + 1:index + 2] == ["of"]
+        name_start = index + (2 if has_of else 1)
+        # Without a number or "of", it may be part of the name: "a can opener"
+        if name_start < len(words) and (counted or has_of or lowered[index] == "dozen"):
+            measurement = lowered[index]
+            index = name_start
+
+    name = " ".join(words[index:])
+    if not name:  # Just a number or "a": leave what was said alone
+        return None, None, text
+    return quantity, measurement, name
+
+
+def _build_alexa_ingredients(
+    item_text: str,
+    quantity_raw: Optional[str],
+    measurement_slot: Optional[str],
+) -> list:
+    """Build one ingredient per item said. Alexa's slots describe the first one."""
+    parts = _split_spoken_items(item_text)
+    ingredients = []
+    for position, part in enumerate(parts):
+        quantity, measurement, name = quantity_raw, measurement_slot, part
+        has_slots = position == 0 and (quantity_raw or measurement_slot)
+        if len(parts) > 1 and not has_slots:
+            quantity, measurement, name = _parse_spoken_item(part)
+        ingredient = _build_alexa_ingredient(name, quantity, measurement)
+        if ingredient["ingredient_name"]:
+            ingredients.append(ingredient)
+    return ingredients
+
+
+def _join_for_speech(phrases: list) -> str:
+    """Join phrases as "a", "a and b" or "a, b, and c"."""
+    if len(phrases) <= 2:
+        return " and ".join(phrases)
+    return ", ".join(phrases[:-1]) + f", and {phrases[-1]}"
+
+
 def _build_alexa_ingredient(
     item_name: str,
     quantity_raw: Optional[str],
@@ -421,7 +529,10 @@ def _build_alexa_ingredient(
 
 
 def _add_ingredient_to_list(grocery_list: GroceryList, user: User, ingredient: dict):
-    """Add an ingredient to the list, summing into a matching unchecked item."""
+    """Add an ingredient to the list, summing into a matching unchecked item.
+
+    The caller commits, so a phrase with several items is saved all or nothing.
+    """
 
     for list_item in grocery_list.items:
         existing = list_item.recipe_ingredient
@@ -458,10 +569,12 @@ def _add_ingredient_to_list(grocery_list: GroceryList, user: User, ingredient: d
                 completed=False,
             )
         )
+        # Reload items so a repeat within the same phrase finds this row
+        db.session.flush()
+        db.session.expire(grocery_list, ["items"])
 
     grocery_list.last_modified_by_user_id = user.id
     grocery_list.last_modified_at = get_est_now()
-    db.session.commit()
 
 
 def _spoken_ingredient(ingredient: dict) -> str:
@@ -504,7 +617,7 @@ def _get_spoken_item_names(unchecked_items):
 
 
 def _handle_add_item_request(alexa_request):
-    """Add an item to the user's target pantry list from an Alexa request."""
+    """Add one or more items to the user's target pantry list from an Alexa request."""
 
     try:
         user, error_response = _get_alexa_user(alexa_request)
@@ -536,17 +649,22 @@ def _handle_add_item_request(alexa_request):
                 "Sorry, I could not determine which pantry list to use. Please check your Alexa settings in Auto-Cart."
             )
 
-        ingredient = _build_alexa_ingredient(item_name, quantity_raw, measurement_slot)
-        if not ingredient["ingredient_name"]:
+        ingredients = _build_alexa_ingredients(
+            item_name, quantity_raw, measurement_slot
+        )
+        if not ingredients:
             return _speech_response(
                 "I didn't catch what item you want to add. Please try again.",
                 should_end_session=False,
             )
 
-        _add_ingredient_to_list(grocery_list, user, ingredient)
+        for ingredient in ingredients:
+            _add_ingredient_to_list(grocery_list, user, ingredient)
+        db.session.commit()
 
+        spoken_items = _join_for_speech([_spoken_ingredient(i) for i in ingredients])
         return _speech_response(
-            f"Added {_spoken_ingredient(ingredient)} to your Auto Cart pantry list."
+            f"Added {spoken_items} to your Auto Cart pantry list."
         )
 
     except Exception as e:  # pragma: no cover - defensive

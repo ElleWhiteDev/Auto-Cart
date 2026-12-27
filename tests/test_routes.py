@@ -382,6 +382,52 @@ class TestAlexaRoutes:
             self._say_add(client, "test-alexa-token", item)
         assert len(self._list_items(sample_grocery_list)) == 4
 
+    @pytest.mark.parametrize(
+        "item, quantity, unit, expected",
+        [
+            ("pork and beef", None, None, [(1, "unit", "pork"), (1, "unit", "beef")]),
+            (
+                "milk, eggs, and bread", None, None,
+                [(1, "unit", "milk"), (1, "unit", "eggs"), (1, "unit", "bread")],
+            ),
+            # Slots belong to the first item; later amounts come from the text
+            (
+                "pork and three onions", "2", "lb",
+                [(2, "lb", "pork"), (3, "unit", "onion")],
+            ),
+            (
+                "milk and a dozen eggs and two and a half pounds of beef", "1", "gallon",
+                [(1, "gallon", "milk"), (1, "dozen", "eggs"), (2.5, "lb", "beef")],
+            ),
+            ("milk and a can opener", None, None,
+             [(1, "unit", "milk"), (1, "unit", "can opener")]),
+            ("milk and milk", None, None, [(2, "unit", "milk")]),
+            # "and" inside a single item
+            ("mac and cheese", None, None, [(1, "unit", "mac and cheese")]),
+            ("half and half and milk", None, None,
+             [(1, "unit", "half and half"), (1, "unit", "milk")]),
+            ("milk and half and half", None, None,
+             [(1, "unit", "milk"), (1, "unit", "half and half")]),
+            ("salt and vinegar chips", None, None,
+             [(1, "unit", "salt and vinegar chips")]),
+            ("salt and vinegar", None, None,
+             [(1, "unit", "salt"), (1, "unit", "vinegar")]),
+            ("candy and brandy", None, None,
+             [(1, "unit", "candy"), (1, "unit", "brandy")]),
+        ],
+    )
+    def test_alexa_add_splits_several_items(
+        self, client, alexa_user, sample_grocery_list, item, quantity, unit, expected
+    ):
+        self._say_add(client, "test-alexa-token", item, quantity, unit)
+        assert self._list_items(sample_grocery_list) == expected
+
+    def test_alexa_add_speaks_every_item(self, client, alexa_user):
+        speech = self._say_add(client, "test-alexa-token", "pork and beef")
+        assert "Added pork and beef to" in speech
+        speech = self._say_add(client, "test-alexa-token", "milk and rice and corn")
+        assert "Added milk, rice, and corn to" in speech
+
     def test_alexa_read_list_speaks_whole_numbers_and_units(
         self, client, db_session, alexa_user, sample_grocery_list
     ):
