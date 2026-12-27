@@ -41,7 +41,7 @@ ALEXA_EMPTY_LIST_TEXT = (
 )
 ALEXA_ADD_ITEM_REPROMPT = "Try saying add bananas."
 ALEXA_WELCOME_TEXT = (
-    "Welcome to Auto-Cart. You can say add bananas, or ask me to read your pantry list."
+    "Welcome to Auto Pantry. You can say add bananas, or ask me to read your pantry list."
 )
 ALEXA_HELP_TEXT = (
     "You can ask me to add an item, like say add bananas, or ask what is on "
@@ -664,7 +664,7 @@ def _handle_add_item_request(alexa_request):
 
         spoken_items = _join_for_speech([_spoken_ingredient(i) for i in ingredients])
         return _speech_response(
-            f"Added {spoken_items} to your Auto Cart pantry list."
+            f"Added {spoken_items} to your pantry list."
         )
 
     except Exception as e:  # pragma: no cover - defensive

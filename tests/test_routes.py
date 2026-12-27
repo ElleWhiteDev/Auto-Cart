@@ -177,7 +177,7 @@ class TestAlexaRoutes:
 
         assert response.status_code == 200
         data = response.get_json()
-        assert "Welcome to Auto-Cart" in data["response"]["outputSpeech"]["text"]
+        assert "Welcome to Auto Pantry" in data["response"]["outputSpeech"]["text"]
         assert data["response"]["shouldEndSession"] is False
 
     def test_alexa_webhook_add_item_intent_adds_item_to_list(

@@ -8,7 +8,7 @@ Production host: `autocart.online`.
 ## 1. Create the skill
 
 1. Go to https://developer.amazon.com/alexa/console/ask and choose **Create Skill**.
-2. Name: `Auto Cart`. Locale: English (US). Type: **Other**, then **Custom**. Hosting: **Provision your own**.
+2. Name: `Auto Pantry` (not "Auto Cart": Alexa may confuse it with the shopping cart). Locale: English (US). Type: **Other**, then **Custom**. Hosting: **Provision your own**.
 3. Template: **Start from scratch**.
 
 ## 2. Interaction model
@@ -54,7 +54,7 @@ Choose **Save**.
 The server only sends tokens to the **Alexa Redirect URLs** listed on that page (`https://pitangui.amazon.com/api/skill/link/...`, `layla.amazon.com` and `alexa.amazon.co.jp`).
 Any other `redirect_uri` gets a 400, so a crafted link can't steal a user's token.
 
-Then open the Alexa app on your phone, go to **More → Skills & Games → Your Skills → Dev**, open **Auto Cart**, and choose **Enable / Link account**. Log in with your Auto Cart username and password.
+Then open the Alexa app on your phone, go to **More → Skills & Games → Your Skills → Dev**, open **Auto Pantry**, and choose **Enable / Link account**. Log in with your Auto Cart username and password.
 
 ## 5. Choose which list Alexa adds to
 
