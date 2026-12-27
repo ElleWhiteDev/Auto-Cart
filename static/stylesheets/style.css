@@ -943,6 +943,19 @@ body.kb-open.has-tabbar { padding-bottom: 0; }
     background: var(--rainbow);
     pointer-events: none;
   }
+  /* Phones blur whatever is pinned to the top edge into a glow behind the status
+     bar, so there the ribbon is a softer line along the bottom of the header. */
+  @media (max-width: 768px) {
+    body::before { content: none; }
+    .navbar::after {
+      content: "";
+      position: absolute; left: 0; right: 0; bottom: -1px;
+      height: 3px;
+      background: var(--rainbow);
+      opacity: 0.55;
+      pointer-events: none;
+    }
+  }
 
   /* A few still stars behind the cards */
   :root[data-theme="dark"] body {
