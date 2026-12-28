@@ -169,6 +169,30 @@ def test_meals(api, sample_recipe):
     assert [c.change_type for c in MealPlanChange.query.order_by(MealPlanChange.id)] == ["added", "added", "deleted"]
 
 
+def test_meals_can_have_cooks(api, db_session, sample_user, sample_household, neighbors, monkeypatch):
+    sent = []
+    monkeypatch.setattr("routes.meal_plan.send_chef_assigned_to_meal_email",
+                        lambda **email: sent.append((email["recipient_name"], email["meal_name"])))
+    for name, wants_email in (("alex", True), ("bo", False)):
+        user = User(username=name, email=f"{name}@example.com", password="x")
+        db_session.add(user)
+        db_session.flush()
+        db_session.add(HouseholdMember(household_id=sample_household.id, user_id=user.id, role="member",
+                                       receive_chef_assignment_emails=wants_email))
+    db_session.commit()
+    ids = {m["name"]: m["id"] for m in api("GET", "/state").get_json()["members"]}
+    assert set(ids) == {"alex", "bo", sample_user.username}
+    meal = {"date": get_est_date().isoformat(), "type": "dinner", "name": "Soup"}
+    state = api("POST", "/meals", {**meal, "cook_ids": [*ids.values(), ids["alex"]]}).get_json()
+    assert sorted(state["days"][0]["meals"][0]["cooks"]) == sorted(ids)
+    # Not the person who's connected, nor anyone who turned these emails off
+    assert sent == [("alex", "Soup")]
+    stranger = User.query.filter_by(username="neighbor").one().id
+    for bad in ([stranger], ["x"], "x", [ids["alex"], 9999]):
+        assert api("POST", "/meals", {**meal, "cook_ids": bad}).status_code == 400
+    assert MealPlanEntry.query.filter_by(household_id=sample_household.id).count() == 1
+
+
 @pytest.mark.parametrize("bad", [{"date": "nope"}, {"type": "brunch"}, {"name": "  "}])
 def test_add_meal_rejects_bad_input(api, bad):
     data = {"date": get_est_date().isoformat(), "type": "dinner", "name": "Soup", **bad}

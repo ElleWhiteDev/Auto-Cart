@@ -244,6 +244,37 @@ For support: {admin_email}
     )
 
 
+def email_assigned_cooks(entry: MealPlanEntry, cooks: list) -> None:
+    """Tell cooks about a meal they were given, unless they assigned themselves
+    or turned these emails off."""
+    for cook in cooks:
+        # Skip if the cook assigned themselves
+        if cook.id == g.user.id:
+            continue
+
+        if cook.email:
+            # Check if the cook has chef assignment emails enabled for this household
+            member = HouseholdMember.query.filter_by(
+                household_id=g.household.id, user_id=cook.id
+            ).first()
+
+            if member and member.receive_chef_assignment_emails:
+                try:
+                    send_chef_assigned_to_meal_email(
+                        recipient_email=cook.email,
+                        recipient_name=cook.username,
+                        meal_name=entry.meal_name,
+                        meal_date=entry.date,
+                        meal_type=entry.meal_type,
+                        household_name=g.household.name,
+                        assigned_by_name=g.user.username,
+                    )
+                except Exception as e:
+                    logger.error(
+                        f"Failed to send chef assigned email to {cook.email}: {e}"
+                    )
+
+
 @meal_plan_bp.route("/meal-plan")
 @require_login
 def meal_plan() -> Union[str, Response]:
@@ -399,36 +430,10 @@ def add_meal_plan_entry() -> Response:
 
         db.session.commit()
 
-        # Send email notifications to assigned chefs
-        # Only notify if they were assigned by a different user
         if assigned_cook_ids:
-            cooks = User.query.filter(User.id.in_(assigned_cook_ids)).all()
-            for cook in cooks:
-                # Skip if the cook assigned themselves
-                if cook.id == g.user.id:
-                    continue
-
-                if cook.email:
-                    # Check if the cook has chef assignment emails enabled for this household
-                    member = HouseholdMember.query.filter_by(
-                        household_id=g.household.id, user_id=cook.id
-                    ).first()
-
-                    if member and member.receive_chef_assignment_emails:
-                        try:
-                            send_chef_assigned_to_meal_email(
-                                recipient_email=cook.email,
-                                recipient_name=cook.username,
-                                meal_name=entry.meal_name,
-                                meal_date=entry.date,
-                                meal_type=entry.meal_type,
-                                household_name=g.household.name,
-                                assigned_by_name=g.user.username,
-                            )
-                        except Exception as e:
-                            logger.error(
-                                f"Failed to send chef assigned email to {cook.email}: {e}"
-                            )
+            email_assigned_cooks(
+                entry, User.query.filter(User.id.in_(assigned_cook_ids)).all()
+            )
 
         flash("Meal added to plan!", "success")
         if entry.meal_type == "dinner":

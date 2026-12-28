@@ -25,7 +25,7 @@ from models import (
     MealPlanEntry,
     Recipe,
 )
-from routes.meal_plan import remove_meal_plan_entry
+from routes.meal_plan import email_assigned_cooks, remove_meal_plan_entry
 from routes.recipes import add_ingredients
 from utils import format_quantity, get_est_date, get_est_now
 
@@ -112,6 +112,12 @@ def _household_recipes() -> Any:
     return Recipe.query.filter_by(household_id=g.household.id)
 
 
+def _members() -> list:
+    """The household's people, who can be given a meal to cook."""
+    rows = HouseholdMember.query.filter_by(household_id=g.household.id)
+    return sorted((row.user for row in rows), key=lambda user: user.username.lower())
+
+
 def _build_state() -> dict[str, Any]:
     today = get_est_date()
     days = {today + timedelta(days=i): [] for i in range(DAYS_SHOWN)}
@@ -150,6 +156,7 @@ def _build_state() -> dict[str, Any]:
             {"date": day.isoformat(), "meals": sorted(meals, key=meal_order)}
             for day, meals in days.items()
         ],
+        "members": [{"id": user.id, "name": user.username} for user in _members()],
         "lists": [{"id": row.id, "name": row.name} for row in lists],
         "list": {
             "id": g.grocery_list.id,
@@ -225,7 +232,7 @@ def check_item(item_id: int) -> Any:
 
 @homestead_bp.route("/meals", methods=["POST"])
 def add_meal() -> Any:
-    """Plan a meal from a recipe or a typed name."""
+    """Plan a meal from a recipe or a typed name, with any cooks."""
     data = _body()
     day = _parse_date(data.get("date"))
     meal_type = data.get("type")
@@ -239,6 +246,13 @@ def add_meal() -> Any:
             return jsonify({"error": "That recipe is no longer available."}), 404
     if not day or meal_type not in MEAL_TYPES or not (recipe or name):
         return jsonify({"error": "Pick a recipe or type a meal name."}), 400
+    cook_ids = data.get("cook_ids") or []
+    members = {user.id: user for user in _members()}
+    if not isinstance(cook_ids, list) or any(
+        not isinstance(cook_id, int) or cook_id not in members for cook_id in cook_ids
+    ):
+        return jsonify({"error": "That cook is no longer in the household."}), 400
+    cooks = [members[cook_id] for cook_id in dict.fromkeys(cook_ids)]
 
     entry = MealPlanEntry(
         household_id=g.household.id,
@@ -246,8 +260,11 @@ def add_meal() -> Any:
         custom_meal_name=None if recipe else name,
         date=day,
         meal_type=meal_type,
+        assigned_cook_user_id=cooks[0].id if cooks else None,
     )
     db.session.add(entry)
+    for cook in cooks:
+        entry.assigned_cooks.append(cook)
     # Feeds the daily summary email, like changes made on the Meal Plan page
     db.session.add(
         MealPlanChange(
@@ -261,6 +278,7 @@ def add_meal() -> Any:
     )
     db.session.commit()
     logger.info("Meal planned from Homestead for %s", day)
+    email_assigned_cooks(entry, cooks)
     return jsonify(_build_state())
 
 
